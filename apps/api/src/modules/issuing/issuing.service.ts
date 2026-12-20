@@ -121,9 +121,20 @@ export class IssuingService {
       throw new BadRequestException('卡券模板没有已审批版本。');
     }
 
+    const isAccess = template.benefitType === 'access';
+    if (isAccess && (activeVersion.id !== template.activeVersionId || template.provider.status !== 'Active')) {
+      throw new BadRequestException('通行证模板或发行方不可用。');
+    }
+    if (!isAccess && dto.recipientUsername != null) throw new BadRequestException('仅通行证支持定向签发。');
+    if (isAccess && template.category !== 'identity_key') throw new BadRequestException('access 只能用于 identity_key。');
+    if (isAccess && !dto.recipientUsername?.trim()) throw new BadRequestException('access 必须指定 recipientUsername。');
+    if (isAccess && dto.initialValue !== '0') throw new BadRequestException('access initialValue 必须为 0。');
     const ticketInfo = this.buildTicketInfoFromIssueDto(dto, template.category);
     const requireServerVerifiedUser = this.readTemplateRequiresServerVerifiedUser(activeVersion.rules) || (dto.requireServerVerifiedUser ?? false);
     const result = await this.prisma.$transaction(async (transaction) => {
+      const recipientUser = isAccess ? await transaction.user.findFirst({ where: { username: dto.recipientUsername!.trim(), status: 'Active' }, select: { id: true, serverAccountVerified: true } }) : null;
+      if (isAccess && !recipientUser) throw new BadRequestException('指定领取人不存在或未启用。');
+      if (isAccess && requireServerVerifiedUser && !recipientUser!.serverAccountVerified) throw new BadRequestException('指定领取人尚未完成服务器账号验证。');
       const publicNumber = await this.createUniquePublicNumber(transaction, template.providerId);
       const pass = await transaction.pass.create({
         data: {
@@ -168,6 +179,7 @@ export class IssuingService {
           providerId: template.providerId,
           templateId: template.id,
           passId: pass.id,
+          recipientUserId: isAccess ? recipientUser!.id : null,
           requireServerVerifiedUser,
           expiresAt,
         },
@@ -259,6 +271,9 @@ export class IssuingService {
       throw new BadRequestException('卡券模板没有已审批版本。');
     }
 
+    if (template.benefitType === 'access' || dto.recipientUsername != null) {
+      throw new BadRequestException('通行证仅支持单张定向签发。');
+    }
     const ticketInfo = this.buildTicketInfoFromIssueDto(dto, template.category);
     const requireServerVerifiedUser = this.readTemplateRequiresServerVerifiedUser(activeVersion.rules) || (dto.requireServerVerifiedUser ?? false);
     const generatedItems = Array.from({ length: dto.count }, () => ({
@@ -561,6 +576,10 @@ export class IssuingService {
         throw new BadRequestException('关联卡券不存在或与领取码不匹配。');
       }
 
+      if (token.template.benefitType === 'access' && (!token.recipientUserId || (pass.expiresAt && pass.expiresAt <= now))) {
+        throw new BadRequestException('通行证未指定领取人或已过期，不能重发。');
+      }
+
       if (pass.userId || pass.status !== 'Issued') {
         throw new BadRequestException('关联卡券已被领取或状态不可重发。');
       }
@@ -585,6 +604,7 @@ export class IssuingService {
       const revokedToken = await transaction.addPassToken.update({
         where: {
           id: token.id,
+          status: token.status, claimedAt: null,
         },
         data: {
           status: 'Revoked',
@@ -599,6 +619,7 @@ export class IssuingService {
           providerId: token.providerId,
           templateId: token.templateId,
           passId: token.passId,
+          recipientUserId: token.recipientUserId,
           requireServerVerifiedUser: token.requireServerVerifiedUser,
           expiresAt,
         },
@@ -858,6 +879,7 @@ export class IssuingService {
       throw new NotFoundException('卡券不存在或不属于当前发卡方。');
     }
 
+    if (pass.template.benefitType === 'access') throw new BadRequestException('通行证不能调整余额。');
     if (pass.status === 'Archived') {
       throw new BadRequestException('已归档卡券不能调整权益。');
     }
@@ -1018,6 +1040,7 @@ export class IssuingService {
         },
       });
 
+      await transaction.accessKey.updateMany({ where: { passId: pass.id, revokedAt: null }, data: { revokedAt: now } });
       const revokedTokens = await transaction.addPassToken.updateMany({
         where: {
           passId: pass.id,
@@ -1185,24 +1208,33 @@ export class IssuingService {
 
     const reason = dto.reason.trim();
     const now = new Date();
-    const updatedPass = await this.prisma.pass.update({
-      where: {
-        id: pass.id,
-      },
-      data: {
-        status: nextStatus,
-      },
-      include: {
-        template: true,
-        templateVersion: true,
-        user: {
-          select: {
-            id: true,
-            username: true,
-            email: true,
+    if (pass.template.benefitType === 'access' && (!pass.userId || (nextStatus === 'Frozen' && pass.status !== 'Active'))) {
+      throw new BadRequestException('仅已领取的有效通行证可以冻结或解冻。');
+    }
+    const updatedPass = await this.prisma.$transaction(async (tx) => {
+      const updatedPass = await tx.pass.update({
+        where: {
+          id: pass.id, status: pass.status, archivedAt: null,
+        },
+        data: {
+          status: nextStatus,
+        },
+        include: {
+          template: true,
+          templateVersion: true,
+          user: {
+            select: {
+              id: true,
+              username: true,
+              email: true,
+            },
           },
         },
-      },
+      });
+      if (nextStatus === 'Frozen') {
+        await tx.accessKey.updateMany({ where: { passId: pass.id, revokedAt: null }, data: { revokedAt: new Date() } });
+      }
+      return updatedPass;
     });
 
     await this.eventBus.publish({

@@ -49,6 +49,9 @@ D:\wwwroot\ldpass\
 - `BDSLM_POLL_INTERVAL_MS`：聊天轮询间隔，第一阶段默认 1000。
 - `BDSLM_REQUEST_TIMEOUT_MS`：单次 BDSLM HTTP 请求超时时间，默认 5000。
 - `STORAGE_ALERT_MIN_FREE_BYTES` / `STORAGE_ALERT_MIN_FREE_RATIO`：低存储提醒阈值。
+- `YCT_OPS_NOTIFY_URL` / `YCT_OPS_NOTIFY_TOKEN` / `YCT_OPS_NOTIFY_TOKEN_FILE`：雨城通 QQ 机器人发布运维提醒 relay；由雨城通运维提供，未配置时跳过通知。详见 `docs/ops-notify.md`。
+- `YCT_OPS_NOTIFY_TIMEOUT_MS` / `YCT_OPS_NOTIFY_ENABLED`：运维提醒超时（默认 7000ms）和总开关。
+- `LDPASS_OPS_STATE_DIR`：可选，updateId 状态目录，默认 `.ldpass-ops`。
 
 生产环境的密钥不要提交到 Git。初始超级管理员密码建议只在执行 seed 命令时临时设置，不要长期保存在 `.env` 中。
 
@@ -155,7 +158,21 @@ powershell.exe -ExecutionPolicy Bypass -File .\deploy-windows-bt.ps1 -AllowPubli
 
 # 临时跳过公网检查，只验证本机 Next 和 PM2
 powershell.exe -ExecutionPolicy Bypass -File .\deploy-windows-bt.ps1 -SkipPublicCheck
+
+# 预计更新时间写进 start 通知，默认 20 分钟
+powershell.exe -ExecutionPolicy Bypass -File .\deploy-windows-bt.ps1 -ExpectedMinutes 25
+
+# 临时关闭运维提醒，不影响发布
+powershell.exe -ExecutionPolicy Bypass -File .\deploy-windows-bt.ps1 -SkipOpsNotify
 ```
+
+`-CancelPlan` 用于取消已登记但未完成的更新通知：
+
+```powershell
+powershell.exe -ExecutionPolicy Bypass -File .\deploy-windows-bt.ps1 -CancelPlan -CancelReason "窗口期取消"
+```
+
+它只发送 `cancelled` 并退出，不会执行部署或回滚；与正常部署共用本地互斥锁。
 
 ### 5.2 手工部署命令
 
@@ -183,6 +200,62 @@ Remove-Item Env:\SEED_ADMIN_PIN
 仓库根 `pnpm-workspace.yaml` 已显式允许 Prisma、esbuild 和 sharp 的构建脚本。如果 pnpm 版本升级后仍提示 build scripts 审批，需要检查 `onlyBuiltDependencies` 是否被保留。
 
 如果服务器后续选择全局安装 pnpm 或启用 Corepack，也必须保持版本和仓库 `packageManager` 一致，不要混用多个包管理器生成锁文件。
+
+### 5.3 发布运维提醒（雨城通 QQ 机器人）
+
+发布脚本会提前把部署根目录 `.env` 中的运维提醒相关键注入当前进程（已有同名环境变量优先），并在以下时机调用 `scripts/ops-notify.mjs`：
+
+- 停止 PM2 之前发 `start`；
+- 新版本 `/api/health`、本机路由/静态资源、Nginx、公网检查全部通过后发 `end`；
+- PM2 切换/健康检查/本机路由检查失败发 `failed`；
+- 旧 release 重启并通过 `/api/health` 后发 `rolled_back`，`version` 填旧版本；
+- `-CancelPlan` 发 `cancelled`；Ctrl+C 也会尽力发送 `cancelled`。
+
+配置示例（地址/token 由雨城通运维提供，待联调填写，不要提交真实值）：
+
+```env
+YCT_OPS_NOTIFY_URL="https://<雨城通运维提供的地址>"
+YCT_OPS_NOTIFY_TOKEN="<雨城通运维提供的 token>"
+# 可选；YCT_OPS_NOTIFY_TOKEN 为空时才读取
+YCT_OPS_NOTIFY_TOKEN_FILE=""
+YCT_OPS_NOTIFY_TIMEOUT_MS=7000
+YCT_OPS_NOTIFY_ENABLED=true
+```
+
+未配置 URL/token 时只记录 info 日志并跳过，部署照常完成。relay 不可达/超时只打印脱敏 warning，不改变部署脚本退出码。
+
+手动补发（在部署根目录执行）：
+
+```powershell
+node scripts/ops-notify.mjs start --env-file .env --summary "手动更新" --expected-minutes 10
+node scripts/ops-notify.mjs status --env-file .env
+node scripts/ops-notify.mjs end --env-file .env
+node scripts/ops-notify.mjs failed --env-file .env --reason "健康检查未通过"
+node scripts/ops-notify.mjs rolled_back --env-file .env --version 2026.11.22 --reason "已回滚到上一版本"
+node scripts/ops-notify.mjs cancelled --env-file .env
+```
+
+完整字段、`--dry-run`、`--update-id`、`--force` 和失败行为见 `docs/ops-notify.md`。
+
+注意：下载源码、安装依赖、构建、`db:push` 等尚未影响线上服务的前置步骤失败时，因为还没发 `start`，不会自动发 `failed`；这是为了避免把纯构建失败误报成线上更新失败。
+
+### 5.4 管理后台新动态 QQ 私聊提醒
+
+管理后台出现新的待审核/待处理事项时，后端会通过 QQ 机器人私聊提醒管理员。与发布运维提醒使用不同配置：
+
+```env
+# 远程服务器填写可转发到 QQ 机器人 /admin-activity 的 HTTPS relay 地址
+YCT_QQ_BOT_ADMIN_ACTIVITY_URL="https://<雨城通提供的管理后台动态 relay 地址>"
+YCT_QQ_BOT_ADMIN_ACTIVITY_TOKEN="<relay 使用的 Bearer token>"
+YCT_QQ_BOT_ADMIN_ACTIVITY_TOKEN_FILE=""
+YCT_QQ_BOT_ADMIN_ACTIVITY_TIMEOUT_MS=7000
+YCT_QQ_BOT_ADMIN_ACTIVITY_ENABLED=true
+# 可选：本地待发送队列目录，默认 <部署根目录>/.ldpass-admin-activity（独立包会 chdir 到部署根目录）
+LDPASS_ADMIN_ACTIVITY_STATE_DIR=""
+LDPASS_ADMIN_ACTIVITY_FLUSH_INTERVAL_SECONDS=30
+```
+
+未配置时跳过；relay 暂时不可用时事件会进入本地队列等待补发，不影响业务请求。事件范围、请求契约和失败行为见 `docs/admin-activity-notify.md`。
 
 ## 6. 进程
 
@@ -247,6 +320,8 @@ Nginx 反代规则只需要把整站转发到 Next.js Web 本地端口，`/api/`
 3. 重启 Web。
 4. 检查 `/api/health`。
 5. 如果数据库迁移不可逆，不要直接回滚代码，需要先准备数据修复脚本。
+
+`deploy-windows-bt.ps1` 在 PM2 切换失败时会自动执行上述回滚；旧版本重启并通过 `/api/health` 后，会向运维提醒 relay 发送 `rolled_back`（`version` 为旧版本）。如果回滚本身失败，只发送 `failed`，不会发送 `rolled_back`。
 
 ## 11. 常见故障排查
 

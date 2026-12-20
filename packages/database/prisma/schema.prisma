@@ -76,6 +76,7 @@ enum BenefitType {
   amount
   points
   times
+  access
 }
 
 enum TemplateStatus {
@@ -323,9 +324,33 @@ model User {
   consumedQqLinkTokens  YctQqLinkToken[]              @relation("ConsumedQqLinkTokens")
   claimedQqLinkTokens   YctQqLinkToken[]              @relation("ClaimedQqLinkTokens")
   qqConnectBindings     QqConnectBinding[]
+  adminApiTokens        AdminApiToken[]
+  accessKeys            AccessKey[]
 
   @@index([status, createdAt])
   @@index([role, status])
+}
+
+// 管理员自助生成的远程接口 Token。
+// 明文只在创建响应中返回一次，数据库只保存 SHA-256 哈希和用于识别的前缀。
+model AdminApiToken {
+  id          String    @id @default(uuid())
+  name        String
+  tokenPrefix String
+  tokenHash   String    @unique
+  ownerUserId String
+  createdById String
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  revokedById String?
+  lastUsedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  owner User @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  @@index([ownerUserId, createdAt])
+  @@index([revokedAt, expiresAt])
 }
 
 model AuthSession {
@@ -781,11 +806,32 @@ model Pass {
   targetTopUpRequests  PassTopUpRequest[]        @relation("TargetTopUpPass")
   ticketUpdateRequests PassTicketUpdateRequest[]
   rideAuthorizations   RideAuthorization[]
+  accessKeys           AccessKey[]
 
   @@unique([providerId, publicNumber])
   @@index([userId, status, sortOrder])
   @@index([userId, archivedAt, sortOrder])
   @@index([providerId, templateId, status])
+}
+
+// 非消耗型访问凭证的设备密钥。只保存摘要，明文仅签发时展示。
+model AccessKey {
+  id           String    @id @default(uuid())
+  passId       String
+  userId       String
+  name         String
+  prefix       String
+  tokenHash    String    @unique
+  readOnly     Boolean   @default(false)
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime  @default(now())
+
+  pass Pass @relation(fields: [passId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([passId, revokedAt, expiresAt])
+  @@index([userId])
 }
 
 model UserNotification {
@@ -817,6 +863,7 @@ model AddPassToken {
   passId                    String?
   status                    AddPassTokenStatus @default(Active)
   requireServerVerifiedUser Boolean            @default(false)
+  recipientUserId           String?
   expiresAt                 DateTime
   claimedByUserId           String?
   claimedAt                 DateTime?
@@ -1243,6 +1290,26 @@ model YctQqLinkToken {
   @@index([qqOpenId, status, expiresAt])
   @@index([qqScope, groupOpenId, status])
   @@index([status, expiresAt])
+}
+
+// 机器人快速绑定专用请求，与网页 token 隔离。仅存确认令牌摘要。
+// 外部身份和用户在确认事务中重读，绑定被删除或重新创建后旧请求失效。
+model QqBotQuickLinkRequest {
+  id               String   @id @default(uuid())
+  tokenHash        String   @unique
+  connectBindingId String
+  connectAppId     String
+  userId           String
+  qqOpenId         String
+  qqScope          YctQqLinkScope
+  groupOpenId      String?
+  status           String   @default("active")
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+  usedAt           DateTime?
+
+  @@index([qqOpenId, qqScope, groupOpenId, status])
+  @@index([expiresAt])
 }
 
 // 临东通账号与 QQ 互联（网站应用 OAuth2.0）openid 的绑定关系。

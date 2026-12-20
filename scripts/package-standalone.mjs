@@ -69,6 +69,7 @@ copyFile(
   resolve(repoRoot, 'scripts/deploy-start-ldpass.mjs'),
   resolve(packageDir, 'deploy-start.mjs'),
 );
+copyFile(resolve(repoRoot, 'scripts/ops-notify.mjs'), resolve(packageDir, 'ops-notify.mjs'));
 copyFile(
   resolve(repoRoot, 'scripts/deploy-start-ldpass.cmd'),
   resolve(packageDir, 'deploy-start.cmd'),
@@ -85,6 +86,19 @@ copyFile(
 copyFile(
   resolve(repoRoot, 'docs/deployment-windows-bt.md'),
   resolve(packageDir, 'docs/deployment-windows-bt.md'),
+);
+copyFile(resolve(repoRoot, 'docs/ops-notify.md'), resolve(packageDir, 'docs/ops-notify.md'));
+copyFile(
+  resolve(repoRoot, 'docs/admin-activity-notify.md'),
+  resolve(packageDir, 'docs/admin-activity-notify.md'),
+);
+copyFile(
+  resolve(repoRoot, 'docs/backoffice-login-guide.md'),
+  resolve(packageDir, 'docs/backoffice-login-guide.md'),
+);
+copyFile(
+  resolve(repoRoot, 'docs/user-status-permissions.md'),
+  resolve(packageDir, 'docs/user-status-permissions.md'),
 );
 copyFile(resolve(repoRoot, 'docs/migration-guide.md'), resolve(packageDir, 'MIGRATION.md'));
 copyFile(
@@ -332,6 +346,10 @@ function writePackageMetadata() {
           migration: 'MIGRATION.md',
           node24Deployment: 'docs/deployment-node24-standalone.md',
           windowsBtDeployment: 'docs/deployment-windows-bt.md',
+          opsNotify: 'docs/ops-notify.md',
+          adminActivityNotify: 'docs/admin-activity-notify.md',
+          backofficeLogin: 'docs/backoffice-login-guide.md',
+          userStatusPermissions: 'docs/user-status-permissions.md',
           qqLinkIntegration: 'docs/qq-link-integration.md',
           qqConnectLogin: 'docs/qq-connect-login.md',
         },

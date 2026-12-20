@@ -16,6 +16,7 @@ import type {
   ProviderApiKeyScope,
   ThemeAccentTone,
   UserAvatarChangeRequestStatus,
+  UserRole,
   UserStatus,
   VerificationMethod,
   WalletActionLinkKind,
@@ -306,6 +307,38 @@ export interface UserDeletedByAdmin extends BaseEvent {
     deletedBy: string;
     reason: string;
     deletionMode: 'soft_delete' | 'anonymize_and_release';
+  };
+}
+
+export interface UserRoleChanged extends BaseEvent {
+  type: 'UserRoleChanged';
+  payload: {
+    userId: string;
+    previousRole: UserRole;
+    role: UserRole;
+    changedBy: string;
+    reason: string;
+  };
+}
+
+export interface AdminApiTokenCreated extends BaseEvent {
+  type: 'AdminApiTokenCreated';
+  payload: {
+    adminApiTokenId: string;
+    name: string;
+    ownerUserId: string;
+    ownerUsername: string;
+    createdBy: string;
+    expiresAt?: string;
+  };
+}
+
+export interface AdminApiTokenRevoked extends BaseEvent {
+  type: 'AdminApiTokenRevoked';
+  payload: {
+    adminApiTokenId: string;
+    ownerUserId: string;
+    revokedBy: string;
   };
 }
 
@@ -1208,13 +1241,30 @@ export interface PassTicketUpdateRejected extends BaseEvent {
   };
 }
 
+type AccessKeyEventPayload = {
+  providerId: string;
+  passId: string;
+  keyId: string;
+  userId: string;
+};
+
+export interface AccessKeyCreated extends BaseEvent {
+  type: 'AccessKeyCreated';
+  payload: AccessKeyEventPayload;
+}
+
+export interface AccessKeyRevoked extends BaseEvent {
+  type: 'AccessKeyRevoked';
+  payload: AccessKeyEventPayload;
+}
+
 export interface PassExpirationReminderCreated extends BaseEvent {
   type: 'PassExpirationReminderCreated';
   payload: {
     notificationId: string;
     userId: string;
     passId: string;
-    benefitType: Extract<BenefitType, 'points' | 'times'>;
+    benefitType: Extract<BenefitType, 'points' | 'times' | 'access'>;
     expiresAt: string;
     reminderDays: number;
   };
@@ -1550,7 +1600,7 @@ export interface QqLinkRevoked extends BaseEvent {
     qqLinkId: string;
     userId: string;
     scope: YctQqLinkScope;
-    revokedBy: 'user' | 'qq_bot';
+    revokedBy: 'user' | 'qq_bot' | 'admin';
     groupOpenIdMasked?: string;
   };
 }
@@ -1564,6 +1614,17 @@ export interface QqLinkUnlinkFailed extends BaseEvent {
     openIdMasked: string;
     groupOpenIdHash?: string;
     groupOpenIdMasked?: string;
+  };
+}
+
+/** 管理员在后台解除 QQ 登录绑定（QQ 互联 openid），保留机器人绑定不动。 */
+export interface QqConnectBindingRevoked extends BaseEvent {
+  type: 'QqConnectBindingRevoked';
+  payload: {
+    bindingId: string;
+    userId: string;
+    revokedBy: 'admin' | 'user';
+    openIdMasked: string;
   };
 }
 
@@ -1594,6 +1655,9 @@ export type DomainEvent =
   | UserSuspended
   | UserUnsuspended
   | UserDeletedByAdmin
+  | UserRoleChanged
+  | AdminApiTokenCreated
+  | AdminApiTokenRevoked
   | UserPreferencesUpdated
   | UserAvatarChangeSubmitted
   | UserAvatarChangeApproved
@@ -1674,6 +1738,8 @@ export type DomainEvent =
   | PassTicketUpdateSubmitted
   | PassTicketUpdateApproved
   | PassTicketUpdateRejected
+  | AccessKeyCreated
+  | AccessKeyRevoked
   | PassExpirationReminderCreated
   | UserNotificationRead
   | AdminBalanceAdjustmentRequested
@@ -1704,6 +1770,7 @@ export type DomainEvent =
   | QqLinkGroupConfirmSucceeded
   | QqLinkGroupConfirmFailed
   | QqLinkRevoked
-  | QqLinkUnlinkFailed;
+  | QqLinkUnlinkFailed
+  | QqConnectBindingRevoked;
 
 export type DomainEventType = DomainEvent['type'];

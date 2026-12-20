@@ -31,7 +31,7 @@ interface AddPassPreviewResponse {
     hideTitle?: boolean;
     description: string | null;
     category: 'account' | 'identity_key' | 'ticket';
-    benefitType: 'amount' | 'points' | 'times';
+    benefitType: 'amount' | 'points' | 'times' | 'access';
     balanceValue: string;
     expiresAt: string | null;
     logoUrl: string | null;
@@ -258,8 +258,8 @@ function AddPassPreview({ preview }: { preview: AddPassPreviewResponse }) {
           <dd>{formatCategory(preview.pass.category)}</dd>
         </div>
         <div>
-          <dt>初始权益</dt>
-          <dd>{formatBenefitValue(preview.pass.balanceValue, preview.pass.benefitType)}</dd>
+          <dt>{preview.pass.benefitType === 'access' ? '权益类型' : '初始权益'}</dt>
+          <dd>{preview.pass.benefitType === 'access' ? '访问授权（非消耗型）' : formatBenefitValue(preview.pass.balanceValue, preview.pass.benefitType)}</dd>
         </div>
         <div>
           <dt>领取有效期</dt>

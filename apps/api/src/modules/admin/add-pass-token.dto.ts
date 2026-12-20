@@ -1,7 +1,7 @@
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 
 const passCategories = ['account', 'identity_key', 'ticket'] as const;
-const benefitTypes = ['amount', 'points', 'times'] as const;
+const benefitTypes = ['amount', 'points', 'times', 'access'] as const;
 
 export class CreateAddPassTokenDto {
   @IsString()
@@ -33,6 +33,11 @@ export class CreateAddPassTokenDto {
   @IsOptional()
   @IsBoolean()
   requireServerVerifiedUser?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  recipientUsername?: string;
 
   @IsOptional()
   @IsInt()

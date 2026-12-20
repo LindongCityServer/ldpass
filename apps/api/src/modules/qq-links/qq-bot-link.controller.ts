@@ -9,13 +9,32 @@ import {
 } from './dto.js';
 import { QqBotAuthService } from './qq-bot-auth.service.js';
 import { QqLinksService } from './qq-links.service.js';
+import { ConfirmQqQuickLinkDto, PrepareQqQuickLinkDto } from './qq-quick-links.dto.js';
+import { QqQuickLinksService } from './qq-quick-links.service.js';
 
 @Controller('internal/qq-link')
 export class QqBotLinkController {
   constructor(
     private readonly qqLinksService: QqLinksService,
     private readonly qqBotAuth: QqBotAuthService,
+    private readonly quickLinks: QqQuickLinksService,
   ) {}
+
+  @Post('quick/prepare')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async prepareQuickLink(@Body() dto: PrepareQqQuickLinkDto, @Req() request: ApiRequestLike) {
+    this.qqBotAuth.requireAuthorized(request);
+    return this.quickLinks.prepare(dto);
+  }
+
+  @Post('quick/confirm')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async confirmQuickLink(@Body() dto: ConfirmQqQuickLinkDto, @Req() request: ApiRequestLike) {
+    this.qqBotAuth.requireAuthorized(request);
+    return this.quickLinks.confirm(dto);
+  }
 
   @Post('consume')
   @HttpCode(200)

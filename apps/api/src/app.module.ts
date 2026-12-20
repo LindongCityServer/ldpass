@@ -1,4 +1,5 @@
 import { Module } from './framework.js';
+import { AccessModule } from './modules/access/access.module.js';
 import { AdminModule } from './modules/admin/admin.module.js';
 import { ActionLinksModule } from './modules/action-links/action-links.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
@@ -29,6 +30,7 @@ import { EventBusModule } from './shared/event-bus/event-bus.module.js';
   imports: [
     DatabaseModule,
     AuthModule,
+    AccessModule,
     EventBusModule,
     HealthModule,
     IdentityModule,

@@ -55,6 +55,7 @@ const benefitLabels: Record<string, string> = {
   amount: '金额',
   points: '积分',
   times: '次数',
+  access: '访问资格（非消耗型）',
 };
 
 export function AdminPassTemplatesPanel() {
@@ -451,7 +452,7 @@ function groupTemplates(templates: PendingTemplate[]): TemplateGroup[] {
 function TemplateSemanticSummary({ template }: { template: PendingTemplate }) {
   return (
     <div className="template-semantic-summary" aria-label="模板规则摘要">
-      <p className="audit-summary">规则：{summarizeTemplateRules(template.rules).join('；')}</p>
+      <p className="audit-summary">规则：{summarizeTemplateRules(template.rules, template.template.benefitType).join('；')}</p>
       <p className="audit-summary">
         位置规则：{summarizeLocationRules(template.locationRules).join('；')}
       </p>
@@ -492,12 +493,16 @@ function TemplateReviewPreview({ template }: { template: PendingTemplate }) {
   );
 }
 
-function summarizeTemplateRules(value: unknown): string[] {
+function summarizeTemplateRules(value: unknown, benefitType: string): string[] {
   const rules = asRecord(value);
   if (!rules) {
     return ['未配置模板规则'];
   }
-
+  if (benefitType === 'access') {
+    return ['仅限本人领取，不可转赠、共享或透支',
+      readBoolean(rules.requireServerVerifiedUser, false) ? '领取需服务器账号验证' : '领取不要求服务器账号验证',
+      readBoolean(rules.requireLocationVerification, false) ? '需要位置核验' : '不需要位置核验'];
+  }
   const redemptionProviderCount = readStringArray(rules.allowedRedemptionProviderIds).length;
   const reminderDays = readNumber(rules.expirationReminderDefaultDays);
   return [

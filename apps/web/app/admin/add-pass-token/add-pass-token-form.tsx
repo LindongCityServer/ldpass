@@ -70,6 +70,7 @@ const benefitLabels: Record<string, string> = {
   amount: '金额',
   points: '积分',
   times: '次数',
+  access: '访问资格（非消耗型）',
 };
 
 export function AddPassTokenForm() {

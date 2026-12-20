@@ -16,6 +16,7 @@ interface TokenInspectResponse {
     scope: 'c2c' | 'group';
     expiresAt: string;
     requiresGroupConfirmation: boolean;
+    autoConfirm: boolean;
   };
 }
 
@@ -49,6 +50,9 @@ export function QqLinkConfirm({ initialToken }: QqLinkConfirmProps) {
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
   const [loginHref, setLoginHref] = useState<string | null>(null);
   const [confirmCode, setConfirmCode] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [scope, setScope] = useState<'c2c' | 'group' | null>(null);
+  const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -73,6 +77,7 @@ export function QqLinkConfirm({ initialToken }: QqLinkConfirmProps) {
         }
 
         setExpiresAt(tokenInfo.token.expiresAt);
+        setScope(tokenInfo.token.scope);
 
         if (!session.user) {
           setState('login');
@@ -92,7 +97,8 @@ export function QqLinkConfirm({ initialToken }: QqLinkConfirmProps) {
         setUsername(session.user.username);
 
         if (tokenInfo.token.scope === 'group') {
-          // 群绑定只做“认领 + 展示确认码”，真正的绑定必须回到群里发送 /确认。
+          // 群聊链接在群里公开，必须保留“网页认领 + 发送者回群确认”两步，
+          // 不能登录即绑定，否则第一个点开链接的人可能抢走绑定。
           try {
             const claim = await postJson<GroupClaimResponse>('/api/account/qq-link/group/claim', {
               token,
@@ -126,6 +132,29 @@ export function QqLinkConfirm({ initialToken }: QqLinkConfirmProps) {
             setMessage(error instanceof Error ? error.message : '群聊绑定链接校验失败。');
           }
 
+          return;
+        }
+
+        if (tokenInfo.token.autoConfirm) {
+          // 单聊链接只发给本人，可以登录即完成绑定。
+          setState('submitting');
+          setMessage('正在完成 QQ 绑定。');
+          try {
+            await postJson<ConfirmResponse>('/api/account/qq-link/confirm', { token });
+            setState('success');
+            setMessage('QQ 绑定成功，现在可以在 QQ 私聊中使用临东通相关指令。');
+          } catch (error) {
+            if (error instanceof ApiClientError && error.status === 401) {
+              setState('login');
+              setLoginHref(
+                `/login?next=${encodeURIComponent(`/account/link/qq?token=${encodeURIComponent(token)}`)}`,
+              );
+              setMessage('登录状态已失效，请重新登录后再打开绑定链接。');
+              return;
+            }
+            setState('error');
+            setMessage(error instanceof Error ? error.message : '一键绑定失败。');
+          }
           return;
         }
 
@@ -177,6 +206,38 @@ export function QqLinkConfirm({ initialToken }: QqLinkConfirmProps) {
     }
   };
 
+  const switchAccount = async () => {
+    setIsSwitchingAccount(true);
+    setMessage(null);
+    try {
+      // 群 token 一旦被当前账号认领，另一个账号打开同一链接会得到 token_claimed，
+      // 所以切换账号前先释放当前账号的认领；只释放认领，不消费 token、不改绑定。
+      if (scope === 'group') {
+        await postJson('/api/account/qq-link/group/release-claim', { token });
+      }
+      await postJson('/api/auth/logout');
+      window.location.assign(
+        `/login?next=${encodeURIComponent(`/account/link/qq?token=${encodeURIComponent(token)}`)}`,
+      );
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '切换账号失败，请稍后再试。');
+      setIsSwitchingAccount(false);
+    }
+  };
+
+  const copyConfirmCode = async () => {
+    if (!confirmCode) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(confirmCode);
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      setCopiedCode(false);
+    }
+  };
+
   if (state === 'loading') {
     return <p className="empty-note">正在校验绑定链接。</p>;
   }
@@ -220,9 +281,20 @@ export function QqLinkConfirm({ initialToken }: QqLinkConfirmProps) {
               取消
             </a>
             <button
+              className="secondary-action"
+              type="button"
+              disabled={isSwitchingAccount || state === 'submitting'}
+              onClick={() => void switchAccount()}
+            >
+              <span className="material-symbols-rounded" aria-hidden="true">
+                swap_horiz
+              </span>
+              <span>{isSwitchingAccount ? '切换中' : '切换账号重新登录'}</span>
+            </button>
+            <button
               className="primary-action"
               type="button"
-              disabled={state === 'submitting'}
+              disabled={state === 'submitting' || isSwitchingAccount}
               onClick={() => void confirm()}
             >
               <span className="material-symbols-rounded" aria-hidden="true">
@@ -239,6 +311,16 @@ export function QqLinkConfirm({ initialToken }: QqLinkConfirmProps) {
           <section className="flow-notice" aria-label="群聊绑定确认">
             <span>回到发起绑定的 QQ 群，@机器人 发送：</span>
             <strong className="qq-group-confirm-code">/确认 {confirmCode}</strong>
+            <button
+              className="secondary-action"
+              type="button"
+              onClick={() => void copyConfirmCode()}
+            >
+              <span className="material-symbols-rounded" aria-hidden="true">
+                content_copy
+              </span>
+              <span>{copiedCode ? '已复制' : '复制确认码'}</span>
+            </button>
             <span>
               机器人确认后，会把该群里的这个 QQ 成员绑定到临东通账号 <strong>{username}</strong>。
             </span>
@@ -255,6 +337,17 @@ export function QqLinkConfirm({ initialToken }: QqLinkConfirmProps) {
             <a className="secondary-action" href="/account">
               前往账户页
             </a>
+            <button
+              className="secondary-action"
+              type="button"
+              disabled={isSwitchingAccount}
+              onClick={() => void switchAccount()}
+            >
+              <span className="material-symbols-rounded" aria-hidden="true">
+                swap_horiz
+              </span>
+              <span>{isSwitchingAccount ? '切换中' : '切换账号重新登录'}</span>
+            </button>
           </div>
         </>
       ) : null}

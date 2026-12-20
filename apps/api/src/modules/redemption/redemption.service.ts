@@ -270,6 +270,10 @@ export class RedemptionService {
   }
 
   private assertPassCanReceiveProviderRedemption(pass: ProviderRedemptionPass): void {
+    if (pass.template.benefitType === 'access') {
+      throw new BadRequestException('access 证件不能走普通核销流程。');
+    }
+
     if (!pass.userId || !pass.user) {
       throw new BadRequestException('卡券尚未被用户领取，不能发起消耗请求。');
     }
@@ -366,6 +370,7 @@ export class RedemptionService {
       throw new NotFoundException('卡券不存在或不属于当前用户。');
     }
 
+    if (pass.template.benefitType === 'access') throw new BadRequestException('通行证不能核销。');
     if (pass.status !== 'Added' && pass.status !== 'Active') {
       throw new BadRequestException('当前卡券状态不能发起消耗请求。');
     }
@@ -605,6 +610,7 @@ export class RedemptionService {
     }
 
     const refundedValue = normalizePositiveDecimal(redemptionRequest.requestedValue?.toString() ?? '0');
+    if (redemptionRequest.pass.template.benefitType === 'access') throw new BadRequestException('通行证不能核销或冲正。');
     const beforeValue = redemptionRequest.pass.balanceValue.toString();
     const afterValue = addDecimalStrings(beforeValue, refundedValue);
     const now = new Date();
@@ -993,6 +999,7 @@ export class RedemptionService {
     }
 
     const requestedValue = normalizePositiveDecimal(redemptionRequest.requestedValue?.toString() ?? '0');
+    if (redemptionRequest.pass.template.benefitType === 'access') throw new BadRequestException('通行证不能核销或冲正。');
     const beforeValue = redemptionRequest.pass.balanceValue.toString();
     const afterValue = subtractDecimalStrings(beforeValue, requestedValue);
 

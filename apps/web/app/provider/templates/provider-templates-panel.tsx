@@ -61,6 +61,7 @@ const benefitLabels: Record<string, string> = {
   amount: '金额',
   points: '积分',
   times: '次数',
+  access: '访问授权（非消耗型）',
 };
 
 const fallbackTemplateVariants: Record<
@@ -94,6 +95,8 @@ export function ProviderTemplatesPanel() {
   const [templateCategory, setTemplateCategory] = useState<'account' | 'identity_key' | 'ticket'>(
     'account',
   );
+  const [benefitType, setBenefitType] = useState('amount');
+  const isAccess = benefitType === 'access';
   const [newTemplateLocationRules, setNewTemplateLocationRules] = useState<LocationRuleDraft[]>(
     () => [createLocationRuleDraft('circle')],
   );
@@ -203,6 +206,13 @@ export function ProviderTemplatesPanel() {
       }
     }
 
+    if (payload.benefitType === 'access' && (category !== 'identity_key' ||
+        (!payload.requireServerVerifiedUser && [payload.displayName, payload.title].some((value) => String(value).includes('施工证'))))) {
+      window.alert('访问授权仅限证件/钥匙，施工证必须勾选服务器账号验证。');
+      setIsSubmitting(false);
+      return;
+    }
+
     try {
       const result = await postJson<CreateTemplateResponse>(
         '/api/provider/pass-templates',
@@ -214,6 +224,7 @@ export function ProviderTemplatesPanel() {
       setIsCreateDialogOpen(false);
       formElement.reset();
       setTemplateCategory('account');
+      setBenefitType('amount');
       setNewTemplateLocationRules([createLocationRuleDraft('circle')]);
       setTemplatePreview({
         category: 'account',
@@ -280,6 +291,13 @@ export function ProviderTemplatesPanel() {
       }
     }
 
+    if (payload.benefitType === 'access' && (category !== 'identity_key' ||
+        (!payload.requireServerVerifiedUser && [payload.displayName, payload.title].some((value) => String(value).includes('施工证'))))) {
+      window.alert('访问授权仅限证件/钥匙，施工证必须勾选服务器账号验证。');
+      setIsSubmittingVersion(false);
+      return;
+    }
+
     try {
       const result = await postJson<CreateTemplateResponse>(
         `/api/provider/pass-templates/${template.id}/versions`,
@@ -306,8 +324,8 @@ export function ProviderTemplatesPanel() {
           <button
             className="primary-action"
             type="button"
+            onClick={() => { setBenefitType('amount'); setIsCreateDialogOpen(true); }}
             title="新建模板"
-            onClick={() => setIsCreateDialogOpen(true)}
           >
             <span className="material-symbols-rounded" aria-hidden="true">
               add
@@ -379,11 +397,12 @@ export function ProviderTemplatesPanel() {
                   <select
                     name="category"
                     value={templateCategory}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      if (isAccess) setBenefitType('amount');
                       setTemplateCategory(
                         event.target.value as 'account' | 'identity_key' | 'ticket',
-                      )
-                    }
+                      );
+                    }}
                     required
                   >
                     <option value="account">账户/卡</option>
@@ -393,10 +412,13 @@ export function ProviderTemplatesPanel() {
                 </label>
                 <label>
                   <span>权益类型</span>
-                  <select name="benefitType" defaultValue="amount" required>
+                  <select name="benefitType" value={benefitType} onChange={(event) => setBenefitType(event.target.value)} required>
                     <option value="amount">金额</option>
                     <option value="points">积分</option>
                     <option value="times">次数</option>
+                    {templateCategory === 'identity_key' ? (
+                      <option value="access">访问授权（非消耗型）</option>
+                    ) : null}
                   </select>
                 </label>
                 <label>
@@ -460,48 +482,61 @@ export function ProviderTemplatesPanel() {
               </label>
 
               <div className="template-rule-grid">
-                <label className="checkbox-row">
-                  <input type="checkbox" name="shareable" defaultChecked />
-                  <span>允许通过链接分享领取入口</span>
-                </label>
-                <label className="checkbox-row">
-                  <input type="checkbox" name="transferable" />
-                  <span>允许转赠</span>
-                </label>
-                <label className="checkbox-row">
-                  <input type="checkbox" name="allowFrozenBalance" defaultChecked />
-                  <span>允许冻结余额/权益</span>
-                </label>
-                <label className="checkbox-row">
-                  <input type="checkbox" name="allowTopUpIn" />
-                  <span>允许被其他卡补充额度</span>
-                </label>
-                <label className="checkbox-row">
-                  <input type="checkbox" name="allowTopUpOut" />
-                  <span>允许作为额度补充来源</span>
-                </label>
+                {!isAccess ? (
+                  <>
+                  <label className="checkbox-row">
+                    <input type="checkbox" name="shareable" defaultChecked />
+                    <span>允许通过链接分享领取入口</span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input type="checkbox" name="transferable" />
+                    <span>允许转赠</span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input type="checkbox" name="allowFrozenBalance" defaultChecked />
+                    <span>允许冻结余额/权益</span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input type="checkbox" name="allowTopUpIn" />
+                    <span>允许被其他卡补充额度</span>
+                  </label>
+                  <label className="checkbox-row">
+                    <input type="checkbox" name="allowTopUpOut" />
+                    <span>允许作为额度补充来源</span>
+                  </label>
+                  </>
+                ) : null}
                 <label className="checkbox-row">
                   <input type="checkbox" name="hideTitle" />
                   <span>隐藏卡面标题</span>
                 </label>
-                <label className="checkbox-row">
-                  <input type="checkbox" name="allowOverdraft" />
-                  <span>允许透支显示</span>
-                </label>
+                {!isAccess ? (
+                  <>
+                  <label className="checkbox-row">
+                    <input type="checkbox" name="allowOverdraft" />
+                    <span>允许透支显示</span>
+                  </label>
+                  </>
+                ) : null}
                 <label className="checkbox-row">
                   <input type="checkbox" name="requireServerVerifiedUser" />
                   <span>领取时要求服务器账号已验证</span>
                 </label>
               </div>
 
-              <label>
-                <span>允许核销方名单</span>
-                <textarea
-                  name="allowedRedemptionProviderIdentifiers"
-                  maxLength={2000}
-                  placeholder="留空时仅允许本发卡方核销；如需授权其他发卡方，可填写对方标识或 ID，多个用逗号或换行分隔。"
-                />
-              </label>
+              {!isAccess ? null : (
+                <p className="detail-status">仅限本人领取，不可转赠、共享或透支。施工证必须勾选「领取时要求服务器账号已验证」。</p>
+              )}
+              {!isAccess ? (
+                <label>
+                  <span>允许核销方名单</span>
+                  <textarea
+                    name="allowedRedemptionProviderIdentifiers"
+                    maxLength={2000}
+                    placeholder="留空时仅允许本发卡方核销；如需授权其他发卡方，可填写对方标识或 ID，多个用逗号或换行分隔。"
+                  />
+                </label>
+              ) : null}
 
               {templateCategory === 'identity_key' ? (
                 <section className="stacked-form-subsection" aria-label="位置核验规则">
@@ -695,54 +730,62 @@ export function ProviderTemplatesPanel() {
                       />
                     </label>
                     <div className="template-rule-grid">
-                      <label className="checkbox-row">
-                        <input type="checkbox" name="shareable" defaultChecked={config.shareable} />
-                        <span>允许通过链接分享领取入口</span>
-                      </label>
-                      <label className="checkbox-row">
-                        <input
-                          type="checkbox"
-                          name="transferable"
-                          defaultChecked={config.transferable}
-                        />
-                        <span>允许转赠</span>
-                      </label>
-                      <label className="checkbox-row">
-                        <input
-                          type="checkbox"
-                          name="allowFrozenBalance"
-                          defaultChecked={config.allowFrozenBalance}
-                        />
-                        <span>允许冻结余额/权益</span>
-                      </label>
-                      <label className="checkbox-row">
-                        <input
-                          type="checkbox"
-                          name="allowTopUpIn"
-                          defaultChecked={config.allowTopUpIn}
-                        />
-                        <span>允许被其他卡补充额度</span>
-                      </label>
-                      <label className="checkbox-row">
-                        <input
-                          type="checkbox"
-                          name="allowTopUpOut"
-                          defaultChecked={config.allowTopUpOut}
-                        />
-                        <span>允许作为额度补充来源</span>
-                      </label>
+                      {editingTemplate.benefitType !== 'access' ? (
+                        <>
+                        <label className="checkbox-row">
+                          <input type="checkbox" name="shareable" defaultChecked={config.shareable} />
+                          <span>允许通过链接分享领取入口</span>
+                        </label>
+                        <label className="checkbox-row">
+                          <input
+                            type="checkbox"
+                            name="transferable"
+                            defaultChecked={config.transferable}
+                          />
+                          <span>允许转赠</span>
+                        </label>
+                        <label className="checkbox-row">
+                          <input
+                            type="checkbox"
+                            name="allowFrozenBalance"
+                            defaultChecked={config.allowFrozenBalance}
+                          />
+                          <span>允许冻结余额/权益</span>
+                        </label>
+                        <label className="checkbox-row">
+                          <input
+                            type="checkbox"
+                            name="allowTopUpIn"
+                            defaultChecked={config.allowTopUpIn}
+                          />
+                          <span>允许被其他卡补充额度</span>
+                        </label>
+                        <label className="checkbox-row">
+                          <input
+                            type="checkbox"
+                            name="allowTopUpOut"
+                            defaultChecked={config.allowTopUpOut}
+                          />
+                          <span>允许作为额度补充来源</span>
+                        </label>
+                        </>
+                      ) : null}
                       <label className="checkbox-row">
                         <input type="checkbox" name="hideTitle" defaultChecked={config.hideTitle} />
                         <span>隐藏卡面标题</span>
                       </label>
-                      <label className="checkbox-row">
-                        <input
-                          type="checkbox"
-                          name="allowOverdraft"
-                          defaultChecked={config.allowOverdraft}
-                        />
-                        <span>允许透支显示</span>
-                      </label>
+                      {editingTemplate.benefitType !== 'access' ? (
+                        <>
+                        <label className="checkbox-row">
+                          <input
+                            type="checkbox"
+                            name="allowOverdraft"
+                            defaultChecked={config.allowOverdraft}
+                          />
+                          <span>允许透支显示</span>
+                        </label>
+                        </>
+                      ) : null}
                       <label className="checkbox-row">
                         <input
                           type="checkbox"
@@ -752,15 +795,20 @@ export function ProviderTemplatesPanel() {
                         <span>领取时要求服务器账号已验证</span>
                       </label>
                     </div>
-                    <label>
-                      <span>允许核销方名单</span>
-                      <textarea
-                        name="allowedRedemptionProviderIdentifiers"
-                        defaultValue={config.allowedRedemptionProviderIdentifiers}
-                        maxLength={2000}
-                        placeholder="留空时仅允许本发卡方核销；如需授权其他发卡方，可填写对方标识或 ID，多个用逗号或换行分隔。"
-                      />
-                    </label>
+                    {editingTemplate.benefitType !== 'access' ? null : (
+                      <p className="detail-status">仅限本人领取，不可转赠、共享或透支。施工证必须勾选「领取时要求服务器账号已验证」。</p>
+                    )}
+                    {editingTemplate.benefitType !== 'access' ? (
+                      <label>
+                        <span>允许核销方名单</span>
+                        <textarea
+                          name="allowedRedemptionProviderIdentifiers"
+                          defaultValue={config.allowedRedemptionProviderIdentifiers}
+                          maxLength={2000}
+                          placeholder="留空时仅允许本发卡方核销；如需授权其他发卡方，可填写对方标识或 ID，多个用逗号或换行分隔。"
+                        />
+                      </label>
+                    ) : null}
                     {editingTemplate.category === 'identity_key' ? (
                       <section className="stacked-form-subsection" aria-label="新版位置核验规则">
                         <div className="detail-section-heading">

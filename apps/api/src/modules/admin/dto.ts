@@ -1,13 +1,32 @@
 import {
   IsArray,
   IsBoolean,
+  IsIn,
+  IsInt,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from 'class-validator';
+
+export class AdminQqBindingsQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  keyword?: string;
+
+  @IsOptional()
+  @IsIn(['c2c', 'group'])
+  scope?: 'c2c' | 'group';
+
+  @IsOptional()
+  @IsIn(['active', 'revoked', 'all'])
+  status?: 'active' | 'revoked' | 'all';
+}
 
 export class AdminUsersQueryDto {
   @IsOptional()
@@ -73,6 +92,50 @@ export class AdminUserSensitiveActionDto {
   @IsString()
   @Matches(/^\d{4,12}$/)
   secondFactor!: string;
+}
+
+export class UpdateUserRoleDto {
+  @IsIn(['user', 'admin', 'super_admin'])
+  role!: 'user' | 'admin' | 'super_admin';
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(1000)
+  reason!: string;
+
+  @IsString()
+  @Matches(/^\d{4,12}$/)
+  secondFactor!: string;
+}
+
+export class AdminApiTokensQueryDto {
+  @IsOptional()
+  @IsIn(['self', 'all'])
+  scope?: 'self' | 'all';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  owner?: string;
+}
+
+export class CreateAdminApiTokenDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  name!: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(3650)
+  expiresInDays?: number | null;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(160)
+  ownerUserId?: string;
 }
 
 export class CreateClientApplicationDto {

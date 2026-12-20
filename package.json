@@ -1,6 +1,6 @@
 {
   "name": "ldpass",
-  "version": "0.3.0",
+  "version": "0.3.3",
   "private": true,
   "packageManager": "pnpm@10.14.0",
   "scripts": {
@@ -16,7 +16,10 @@
     "db:push": "pnpm --filter @ldpass/database db:push",
     "db:studio": "pnpm --filter @ldpass/database db:studio",
     "seed:super-admin": "pnpm --filter @ldpass/database seed:super-admin",
-    "test:qq-link": "pnpm --filter @ldpass/api test:qq-link"
+    "test:qq-link": "pnpm --filter @ldpass/api test:qq-link",
+    "test:admin-tokens": "pnpm --filter @ldpass/api test:admin-tokens",
+    "test:admin-activity": "pnpm --filter @ldpass/api test:admin-activity",
+    "test:ops-notify": "node scripts/ops-notify.test.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

@@ -273,6 +273,7 @@ export class ActionLinksService {
     kind: 'use' | 'top_up' | 'ride_authorization',
     value: string,
   ): void {
+    if (targetPass.template.benefitType === 'access') throw new BadRequestException('通行证不能用于操作链接。');
     if (!targetPass.userId || !targetPass.user) {
       throw new BadRequestException('目标卡券尚未被用户领取，不能生成操作链接。');
     }
@@ -530,7 +531,7 @@ export class ActionLinksService {
         .filter(
           (pass) =>
             actionLink.targetPass &&
-            pass.template.benefitType === actionLink.targetPass.template.benefitType &&
+            pass.template.benefitType !== 'access' && pass.template.benefitType === actionLink.targetPass.template.benefitType &&
             readAllowTopUpOut(pass.templateVersion.rules),
         )
         .map((pass) => this.toWalletPass(pass)),
@@ -1028,6 +1029,7 @@ export class ActionLinksService {
     const requestedValue = normalizePositiveDecimal(
       redemptionRequest.requestedValue?.toString() ?? '0',
     );
+    if (redemptionRequest.pass.template.benefitType === 'access') throw new BadRequestException('通行证不能用于操作链接。');
     const beforeValue = redemptionRequest.pass.balanceValue.toString();
     const afterValue = subtractDecimalStrings(beforeValue, requestedValue);
 
@@ -1255,6 +1257,7 @@ export class ActionLinksService {
     if (authorization.expiresAt <= new Date()) {
       throw new BadRequestException('该乘车授权已过期。');
     }
+    if (authorization.pass.template.benefitType === 'access') throw new BadRequestException('通行证不能用于操作链接。');
     if (authorization.pass.status !== 'Added' && authorization.pass.status !== 'Active') {
       throw new BadRequestException('当前卡券状态不能用于乘车。');
     }
@@ -1376,6 +1379,7 @@ export class ActionLinksService {
         throw new ConflictException('该乘车授权已被其他结算请求处理。');
       }
 
+      if (current.pass.template.benefitType === 'access') throw new BadRequestException('通行证不能用于操作链接。');
       const beforeValue = current.pass.balanceValue.toString();
       const afterValue = subtractDecimalStrings(beforeValue, fareValue);
       const nextFrozenValue = subtractDecimalStrings(
@@ -1577,6 +1581,10 @@ export class ActionLinksService {
 
       if (!sourcePass) {
         throw new NotFoundException('来源卡券不存在、已归档或不属于当前用户。');
+      }
+
+      if (targetPass.template.benefitType === 'access' || sourcePass.template.benefitType === 'access') {
+        throw new BadRequestException('通行证不能作为充值来源或目标。');
       }
 
       if (targetPass.status !== 'Active' || sourcePass.status !== 'Active') {
@@ -1868,10 +1876,12 @@ export class ActionLinksService {
       throw new NotFoundException('来源卡券不存在、已归档或不属于当前用户。');
     }
 
+    if (actionLink.targetPass.template.benefitType === 'access') throw new BadRequestException('通行证不能用于操作链接。');
     if (actionLink.targetPass.status !== 'Active' || sourcePass.status !== 'Active') {
       throw new BadRequestException('只有正常可用的卡券可以进行额度补充。');
     }
 
+    if (sourcePass.template.benefitType === 'access') throw new BadRequestException('通行证不能用于操作链接。');
     if (actionLink.targetPass.template.benefitType !== sourcePass.template.benefitType) {
       throw new BadRequestException('来源卡和目标卡的权益类型必须一致。');
     }
@@ -2382,6 +2392,7 @@ export class ActionLinksService {
       return existingRequest;
     }
 
+    if (actionLink.targetPass.template.benefitType === 'access') throw new BadRequestException('通行证不能用于操作链接。');
     if (actionLink.targetPass.status !== 'Added' && actionLink.targetPass.status !== 'Active') {
       throw new BadRequestException('当前卡券状态不能发起链接消耗。');
     }
@@ -2487,6 +2498,7 @@ export class ActionLinksService {
     selectedTargetPassId?: string,
   ): Promise<ResolvedWalletActionLinkRecord> {
     if (actionLink.targetPassId && actionLink.targetPass) {
+      if (actionLink.targetPass.template.benefitType === 'access') throw new BadRequestException('通行证不能用于操作链接。');
       if (actionLink.targetPass.userId !== user.id) {
         throw new ForbiddenException('该操作链接不属于当前登录用户。');
       }
@@ -2542,6 +2554,7 @@ export class ActionLinksService {
         userId: user.id,
         archivedAt: null,
         status: { in: ['Added', 'Active'] },
+        template: { benefitType: { not: 'access' } },
       },
       include: {
         provider: true,
@@ -2570,10 +2583,12 @@ export class ActionLinksService {
       balanceValue: Prisma.Decimal;
       frozenValue: Prisma.Decimal;
       overdraftLimit: Prisma.Decimal;
+      template: { benefitType: BenefitType };
       templateVersion: { rules: Prisma.JsonValue };
     },
   ): boolean {
-    if (!actionLink.selectionScope) {
+    // 列表和直接提交目标卡均走此检查，不能根据余额推断凭证是否可消费。
+    if (!actionLink.selectionScope || pass.template.benefitType === 'access') {
       return false;
     }
 
@@ -3053,7 +3068,7 @@ export class ActionLinksService {
     beforeValue: string;
     afterValue: string;
     requestedValue: string;
-    benefitType: 'amount' | 'points' | 'times';
+    benefitType: BenefitType;
   }) {
     await this.eventBus.publish({
       type: 'PassUseSucceeded',
@@ -3106,7 +3121,7 @@ export class ActionLinksService {
     targetPassId: string;
     sourceProviderId: string;
     targetProviderId: string;
-    benefitType: 'amount' | 'points' | 'times';
+    benefitType: BenefitType;
     sourceBeforeValue: string;
     sourceAfterValue: string;
     targetBeforeValue: string;
@@ -3330,7 +3345,7 @@ export class ActionLinksService {
   private toWalletPass(pass: {
     id: string;
     provider: { name: string };
-    template: { displayName: string; category: string; benefitType: 'amount' | 'points' | 'times' };
+    template: { displayName: string; category: string; benefitType: BenefitType };
     templateVersion: {
       title: string;
       fields: unknown;

@@ -32,11 +32,16 @@ const auditedEventTypes: DomainEventType[] = [
   'UserSuspended',
   'UserUnsuspended',
   'UserDeletedByAdmin',
+  'UserRoleChanged',
+  'AdminApiTokenCreated',
+  'AdminApiTokenRevoked',
   'UserPreferencesUpdated',
   'UserAvatarChangeSubmitted',
   'UserAvatarChangeApproved',
   'UserAvatarChangeRejected',
   'UserAvatarReverted',
+  'QqLinkRevoked',
+  'QqConnectBindingRevoked',
   'CredentialChanged',
   'ProviderSubmitted',
   'ProviderCreatedByAdmin',
@@ -213,7 +218,9 @@ export class AuditEventSubscriberService implements OnModuleInit, OnModuleDestro
   } {
     const payload = event.payload as Record<string, unknown>;
     const orderedSubjectKeys = [
+      'adminApiTokenId',
       'qqLinkId',
+      'bindingId',
       'codeId',
       'tokenId',
       'topUpId',
@@ -268,6 +275,7 @@ export class AuditEventSubscriberService implements OnModuleInit, OnModuleDestro
 
   private toSubjectType(key: string, fallbackActorType: ActorType): string {
     const subjectTypes: Record<string, string> = {
+      adminApiTokenId: 'admin_api_token',
       adjustmentId: 'admin_balance_adjustment',
       alertId: 'storage_alert',
       approvalId: 'device_login_approval',
@@ -275,6 +283,7 @@ export class AuditEventSubscriberService implements OnModuleInit, OnModuleDestro
       codeId: 'qq_link_code',
       tokenId: 'qq_link_token',
       qqLinkId: 'qq_link',
+      bindingId: 'qq_connect_binding',
       deviceId: 'device',
       disputeId: 'dispute',
       endpointId: 'provider_webhook_endpoint',

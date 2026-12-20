@@ -13,6 +13,11 @@ export class CreateProviderAddPassTokenDto {
   requireServerVerifiedUser?: boolean;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  recipientUsername?: string;
+
+  @IsOptional()
   @IsInt()
   @Min(1)
   @Max(365)

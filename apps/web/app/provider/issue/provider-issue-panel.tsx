@@ -98,6 +98,7 @@ const benefitLabels: Record<string, string> = {
   amount: '金额',
   points: '积分',
   times: '次数',
+  access: '访问资格（非消耗型）',
 };
 
 const statusLabels: Record<string, string> = {
@@ -128,6 +129,12 @@ export function ProviderIssuePanel() {
   const selectedTemplate = useMemo(() => {
     return templates.find((template) => template.id === selectedTemplateId) ?? templates[0] ?? null;
   }, [selectedTemplateId, templates]);
+  const isAccess = selectedTemplate?.benefitType === 'access';
+  const rules = selectedTemplate?.rules;
+  const verificationRequired = isAccess && (
+    selectedTemplate.displayName.includes('施工证') || selectedTemplate.title.includes('施工证') ||
+    (typeof rules === 'object' && rules !== null && 'requireServerVerifiedUser' in rules && rules.requireServerVerifiedUser === true)
+  );
 
   const claimLink =
     result?.mode === 'single' && origin ? `${origin}${result.token.claimPath}` : null;
@@ -138,13 +145,14 @@ export function ProviderIssuePanel() {
 
     try {
       const response = await getJson<IssuableTemplatesResponse>('/api/provider/issuing/templates');
-      setTemplates(response.templates);
+      const available = response.templates.filter((item) => item.benefitType !== 'access' || item.category === 'identity_key');
+      setTemplates(available);
       setSelectedTemplateId((currentTemplateId) => {
-        if (response.templates.some((template) => template.id === currentTemplateId)) {
+        if (available.some((template) => template.id === currentTemplateId)) {
           return currentTemplateId;
         }
 
-        return response.templates[0]?.id ?? '';
+        return available[0]?.id ?? '';
       });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '读取可发放模板失败。');
@@ -190,6 +198,11 @@ export function ProviderIssuePanel() {
   const createToken = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    const recipientUsername = String(form.get('recipientUsername') ?? '').trim();
+    if (isAccess && !recipientUsername) {
+      window.alert('请输入领取人的用户名。');
+      return;
+    }
     setMessage(null);
     setResult(null);
     setIsSubmitting(true);
@@ -198,10 +211,11 @@ export function ProviderIssuePanel() {
       const passExpiresInDays = String(form.get('passExpiresInDays') ?? '').trim();
       const payload = {
         templateId: String(form.get('templateId') ?? ''),
-        initialValue: String(form.get('initialValue') ?? ''),
+        initialValue: isAccess ? '0' : String(form.get('initialValue') ?? ''),
+        ...(isAccess ? { recipientUsername } : {}),
         expiresInDays: Number(form.get('expiresInDays') ?? 30),
         ...(passExpiresInDays ? { passExpiresInDays: Number(passExpiresInDays) } : {}),
-        requireServerVerifiedUser: form.get('requireServerVerifiedUser') === 'on',
+        requireServerVerifiedUser: verificationRequired || form.get('requireServerVerifiedUser') === 'on',
         ...(selectedTemplate?.category === 'ticket'
           ? {
               ticketEventName: String(form.get('ticketEventName') ?? ''),
@@ -214,7 +228,7 @@ export function ProviderIssuePanel() {
           : {}),
       };
 
-      if (issueMode === 'batch') {
+      if (!isAccess && issueMode === 'batch') {
         const response = await postJson<CreateProviderTokenBatchResponse>(
           '/api/provider/issuing/add-pass-token-batches',
           {
@@ -641,7 +655,10 @@ export function ProviderIssuePanel() {
                 </span>
               </button>
             </div>
-            <form className="admin-dialog-form" onSubmit={createToken} noValidate>
+            <form className="admin-dialog-form" onSubmit={createToken} noValidate={!isAccess}>
+              {isAccess ? (
+                <p className="detail-status">仅限单张定向发放。请将领取码交给指定用户，施工证必须验证服务器账号。</p>
+              ) : (
               <SegmentedControl<IssueMode>
                 ariaLabel="发放方式"
                 value={issueMode}
@@ -655,6 +672,7 @@ export function ProviderIssuePanel() {
                   { value: 'batch', label: '批量发放' },
                 ]}
               />
+              )}
 
               <label>
                 <span>选择模板</span>
@@ -685,6 +703,12 @@ export function ProviderIssuePanel() {
               ) : null}
 
               <div className="admin-adjustment-panel provider-issue-form">
+                {isAccess ? (
+                  <label>
+                    <span>领取人用户名（必填）</span>
+                    <input name="recipientUsername" autoComplete="off" required pattern=".*\S.*" />
+                  </label>
+                ) : (
                 <label>
                   <span>初始值</span>
                   <input
@@ -695,6 +719,7 @@ export function ProviderIssuePanel() {
                     required
                   />
                 </label>
+                )}
                 <label>
                   <span>领取码有效天数</span>
                   <input
@@ -716,14 +741,14 @@ export function ProviderIssuePanel() {
                     placeholder="留空表示长期有效"
                   />
                 </label>
-                {issueMode === 'batch' ? (
+                {!isAccess && issueMode === 'batch' ? (
                   <label>
                     <span>发放数量</span>
                     <input type="number" name="count" min={1} max={50} defaultValue={10} required />
                   </label>
                 ) : null}
                 <label className="checkbox-row">
-                  <input type="checkbox" name="requireServerVerifiedUser" />
+                  <input key={selectedTemplate?.id} type="checkbox" name="requireServerVerifiedUser" defaultChecked={verificationRequired} disabled={verificationRequired} />
                   <span>要求领取用户已完成服务器账号验证</span>
                 </label>
               </div>

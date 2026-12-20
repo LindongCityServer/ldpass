@@ -347,6 +347,12 @@ export class PassTemplatesService {
         },
       });
 
+      if (version.template.benefitType === 'access') {
+        await transaction.accessKey.updateMany({
+          where: { pass: { templateVersionId: version.id }, revokedAt: null },
+          data: { revokedAt: now },
+        });
+      }
       const shouldRetireActiveVersion = version.template.activeVersionId === version.id;
       const fallbackVersion = shouldRetireActiveVersion
         ? await transaction.passTemplateVersion.findFirst({
@@ -478,8 +484,11 @@ export class PassTemplatesService {
   private async normalizeTemplateInput(dto: CreatePassTemplateDto | UpdatePassTemplateDto, providerId: string) {
     const displayName = dto.displayName.trim();
     const title = dto.title.trim();
+    if (dto.benefitType === 'access' && dto.category !== 'identity_key') {
+      throw new BadRequestException('access 权益只能用于 identity_key 分类。');
+    }
     const locationRules = this.buildLocationRules(dto);
-    const allowedRedemptionProviderIds = await this.resolveAllowedRedemptionProviderIds(
+    const allowedRedemptionProviderIds = dto.benefitType === 'access' ? [] : await this.resolveAllowedRedemptionProviderIds(
       dto.allowedRedemptionProviderIdentifiers,
       providerId,
     );
@@ -500,12 +509,12 @@ export class PassTemplatesService {
         hideTitle: dto.hideTitle ?? false,
       },
       rules: {
-        transferable: dto.transferable ?? false,
-        shareable: dto.shareable ?? true,
-        allowOverdraft: dto.allowOverdraft ?? false,
-        allowFrozenBalance: dto.allowFrozenBalance ?? true,
-        allowTopUpIn: dto.allowTopUpIn ?? false,
-        allowTopUpOut: dto.allowTopUpOut ?? false,
+        transferable: dto.benefitType === 'access' ? false : (dto.transferable ?? false),
+        shareable: dto.benefitType === 'access' ? false : (dto.shareable ?? true),
+        allowOverdraft: dto.benefitType === 'access' ? false : (dto.allowOverdraft ?? false),
+        allowFrozenBalance: dto.benefitType === 'access' ? false : (dto.allowFrozenBalance ?? true),
+        allowTopUpIn: dto.benefitType === 'access' ? false : (dto.allowTopUpIn ?? false),
+        allowTopUpOut: dto.benefitType === 'access' ? false : (dto.allowTopUpOut ?? false),
         allowedRedemptionProviderIds,
         requireServerVerifiedUser: dto.requireServerVerifiedUser ?? false,
         requireLocationVerification: Boolean(locationRules),

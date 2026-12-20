@@ -12,11 +12,15 @@ param(
   [string]$NginxPath = "C:\BtSoft\nginx\nginx.exe",
   [int]$HealthTimeoutSeconds = 90,
   [int]$KeepReleases = 5,
+  [int]$ExpectedMinutes = 20,
   [switch]$SkipDbPush,
   [switch]$SkipNginxReload,
   [switch]$SkipPublicCheck,
   [switch]$AllowPublicCheckFailure,
-  [switch]$EnableSharedNextStatic
+  [switch]$EnableSharedNextStatic,
+  [switch]$SkipOpsNotify,
+  [switch]$CancelPlan,
+  [string]$CancelReason = "发布计划已取消"
 )
 
 Set-StrictMode -Version Latest
@@ -37,6 +41,118 @@ function Write-Detail {
 function Fail {
   param([string]$Message)
   throw $Message
+}
+
+function Get-ReleaseVersion {
+  param([string]$Directory)
+
+  if (-not $Directory) {
+    return ""
+  }
+
+  $packageJson = Join-Path $Directory "package.json"
+  if (Test-Path -LiteralPath $packageJson) {
+    try {
+      $package = Get-Content -LiteralPath $packageJson -Raw -Encoding UTF8 | ConvertFrom-Json
+      $versionProperty = $package.PSObject.Properties["version"]
+      if ($null -ne $versionProperty -and $versionProperty.Value) {
+        return [string]$versionProperty.Value
+      }
+    }
+    catch {
+      Write-Detail "读取版本号失败：$packageJson"
+    }
+  }
+
+  $deployInfoPath = Join-Path $Directory ".deploy-info.json"
+  if (Test-Path -LiteralPath $deployInfoPath) {
+    try {
+      $deployInfo = Get-Content -LiteralPath $deployInfoPath -Raw -Encoding UTF8 | ConvertFrom-Json
+      $commitProperty = $deployInfo.PSObject.Properties["commit"]
+      if ($null -ne $commitProperty -and $commitProperty.Value) {
+        $commit = [string]$commitProperty.Value
+        return $commit.Substring(0, [Math]::Min(12, $commit.Length))
+      }
+    }
+    catch {
+      Write-Detail "读取发布信息失败：$deployInfoPath"
+    }
+  }
+
+  return ""
+}
+
+function Get-OpsReason {
+  param(
+    [string]$Message,
+    [int]$MaxLength = 120
+  )
+
+  $text = ([string]$Message -replace "\s+", " ").Trim()
+  if (-not $text) {
+    return "发布流程失败"
+  }
+
+  if ($text.Length -le $MaxLength) {
+    return $text
+  }
+
+  return $text.Substring(0, $MaxLength)
+}
+
+function Invoke-OpsNotify {
+  param(
+    [Parameter(Mandatory = $true)]
+    [string]$Phase,
+    [string]$Version = "",
+    [string]$Summary = "",
+    [Nullable[int]]$ExpectedMinutes = $null,
+    [string]$Reason = ""
+  )
+
+  try {
+    if ($script:SkipOpsNotify) {
+      return
+    }
+
+    if (-not $script:OpsNotifyScript -or -not (Test-Path -LiteralPath $script:OpsNotifyScript)) {
+      Write-Detail "[ops] 未找到运维提醒脚本，跳过 phase=$Phase。"
+      return
+    }
+
+    $arguments = @($script:OpsNotifyScript, $Phase, "--root", $script:DeployRoot)
+    if ($Version) {
+      $arguments += @("--version", $Version)
+    }
+    if ($Summary) {
+      $arguments += @("--summary", $Summary)
+    }
+    if ($null -ne $ExpectedMinutes -and $ExpectedMinutes -gt 0) {
+      $arguments += @("--expected-minutes", [string]$ExpectedMinutes)
+    }
+    if ($Reason) {
+      $arguments += @("--reason", $Reason)
+    }
+
+    # 运维提醒是旁路能力：任何失败都只记录日志，不能中断发布。
+    $previousErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+      Write-Detail "运维提醒 phase=$Phase"
+      & $script:Node @arguments
+      $notifyExitCode = $LASTEXITCODE
+
+      if ($notifyExitCode -ne 0) {
+        Write-Warning "运维提醒 $Phase 退出码 $notifyExitCode，已忽略。"
+      }
+    }
+    finally {
+      $ErrorActionPreference = $previousErrorActionPreference
+    }
+  }
+  catch {
+    Write-Warning "运维提醒 $Phase 调用失败，已忽略：$($_.Exception.Message)"
+  }
 }
 
 function Resolve-Tool {
@@ -185,7 +301,11 @@ function Get-ObjectValue {
 }
 
 function Import-DotEnvFile {
-  param([string]$Path)
+  param(
+    [string]$Path,
+    [string[]]$OnlyKeys = @(),
+    [switch]$PreserveExisting
+  )
 
   if (-not (Test-Path -LiteralPath $Path)) {
     Fail "找不到生产环境变量文件：$Path"
@@ -198,6 +318,17 @@ function Import-DotEnvFile {
     }
 
     $key = $Matches[1]
+    if ($OnlyKeys.Count -gt 0 -and $OnlyKeys -notcontains $key) {
+      continue
+    }
+
+    if ($PreserveExisting) {
+      $existingValue = [Environment]::GetEnvironmentVariable($key, "Process")
+      if (-not [string]::IsNullOrEmpty($existingValue)) {
+        continue
+      }
+    }
+
     $value = $Matches[2].Trim()
     if ($value.Length -ge 2) {
       $first = $value.Substring(0, 1)
@@ -681,6 +812,9 @@ $tempRoot = $null
 $releaseDir = $null
 $deploySucceeded = $false
 $releaseMayBeRunning = $false
+$newVersion = ""
+$script:OpsStartAttempted = $false
+$script:OpsUpdateClosed = $false
 
 try {
   $hasDeployLock = $mutex.WaitOne(0)
@@ -689,18 +823,41 @@ try {
   }
 
   $script:DeployRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
+  $script:OpsNotifyScript = Join-Path $script:DeployRoot "scripts\ops-notify.mjs"
+  $script:SkipOpsNotify = [bool]$SkipOpsNotify
+  $script:OpsEnvKeys = @(
+    "YCT_OPS_NOTIFY_URL",
+    "YCT_OPS_NOTIFY_TOKEN",
+    "YCT_OPS_NOTIFY_TOKEN_FILE",
+    "YCT_OPS_NOTIFY_TIMEOUT_MS",
+    "YCT_OPS_NOTIFY_ENABLED",
+    "LDPASS_OPS_STATE_DIR",
+    "LDPASS_OPS_VERSION"
+  )
   $script:Node = Resolve-Tool -Path $NodePath -Name "node.exe"
+  $sharedEnv = Join-Path $script:DeployRoot ".env"
+
+  if ($CancelPlan) {
+    if (Test-Path -LiteralPath $sharedEnv) {
+      Import-DotEnvFile -Path $sharedEnv -OnlyKeys $script:OpsEnvKeys -PreserveExisting
+    }
+    Write-Step "取消已登记的发布运维提醒"
+    Invoke-OpsNotify -Phase "cancelled" -Reason (Get-OpsReason -Message $CancelReason)
+    Write-Host "已处理 cancelled。通知未配置或调用失败时只记录日志，不改变退出码。"
+    return
+  }
+
+  Assert-NodeRuntime -Path $script:Node
+
   $script:Npx = Resolve-Tool -Path $NpxPath -Name "npx.cmd"
   $script:Pm2 = Resolve-Tool -Path $Pm2Path -Name "pm2.cmd"
   $script:Nginx = Resolve-Tool -Path $NginxPath -Name "nginx.exe"
   $script:NginxRoot = Split-Path -Parent $script:Nginx
 
   Write-Step "检查运行环境"
-  Assert-NodeRuntime -Path $script:Node
   $script:NodeDir = Split-Path -Parent $script:Node
   $env:PATH = "${script:NodeDir};$env:PATH"
 
-  $sharedEnv = Join-Path $script:DeployRoot ".env"
   $sharedData = Join-Path $script:DeployRoot "data"
   $sharedNextStatic = Join-Path $script:DeployRoot "shared-next-static"
   $releasesRoot = Join-Path $script:DeployRoot "releases"
@@ -709,6 +866,9 @@ try {
   if (-not (Test-Path -LiteralPath $sharedEnv)) {
     Fail "缺少生产 .env：$sharedEnv"
   }
+
+  # 运维提醒等旁路能力可能在 PM2 启动前调用，只提前注入相关键，避免影响构建环境。
+  Import-DotEnvFile -Path $sharedEnv -OnlyKeys $script:OpsEnvKeys -PreserveExisting
 
   New-Item -ItemType Directory -Force -Path $sharedData | Out-Null
   New-Item -ItemType Directory -Force -Path $releasesRoot | Out-Null
@@ -823,6 +983,18 @@ try {
     Invoke-Pnpm -Arguments @("db:push") -WorkingDirectory $releaseDir
   }
 
+  $newVersion = Get-ReleaseVersion -Directory $releaseDir
+  if (-not $newVersion -and $resolvedCommit) {
+    $newVersion = $resolvedCommit.Substring(0, [Math]::Min(12, $resolvedCommit.Length))
+  }
+  Write-Step "发送运维提醒 start"
+  $script:OpsStartAttempted = $true
+  Invoke-OpsNotify `
+    -Phase "start" `
+    -Version $newVersion `
+    -Summary "临东通 $sourceLabel 发布" `
+    -ExpectedMinutes $ExpectedMinutes
+
   Write-Step "切换 PM2 到新 release"
   $oldCwd = Convert-ToReleaseRoot -Path (Get-CurrentPm2Cwd -ProcessName $Pm2Name)
   try {
@@ -838,16 +1010,44 @@ try {
   }
   catch {
     $switchError = $_
+    $switchFailureReason = Get-OpsReason -Message $switchError.Exception.Message
     Write-Warning "PM2 切换失败，准备回滚旧 release：$oldCwd"
+    Invoke-OpsNotify -Phase "failed" -Version $newVersion -Reason $switchFailureReason
+    # 已经发送 failed；无论回滚是否成功都不再让外层重复发送 failed。
+    $script:OpsUpdateClosed = $true
+
+    $rollbackSucceeded = $false
     try {
       Stop-Pm2IfExists -ProcessName $Pm2Name
       if ($oldCwd -and (Test-Path -LiteralPath $oldCwd)) {
         Start-LdpassPm2 -ReleaseDir $oldCwd
+        Wait-Health -Uri "http://127.0.0.1:$AppPort/api/health" -TimeoutSeconds $HealthTimeoutSeconds
+        Assert-Pm2ProcessOnline -ProcessName $Pm2Name
+        $rollbackSucceeded = $true
+      }
+      else {
+        Write-Warning "找不到旧 release 目录，无法回滚。"
       }
     }
     catch {
       Write-Warning "回滚旧 PM2 进程失败：$($_.Exception.Message)"
     }
+
+    if ($rollbackSucceeded) {
+      $oldVersion = Get-ReleaseVersion -Directory $oldCwd
+      if ($oldVersion) {
+        Invoke-OpsNotify `
+          -Phase "rolled_back" `
+          -Version $oldVersion `
+          -Reason "发布失败，已回滚到上一版本"
+      }
+      else {
+        Write-Warning "无法解析旧 release 版本，跳过 rolled_back 运维提醒。"
+      }
+      $script:OpsUpdateClosed = $true
+      Write-Detail "旧版本已恢复并通过健康检查：$oldCwd"
+    }
+
     throw $switchError
   }
 
@@ -890,10 +1090,30 @@ try {
   Write-Step "清理旧 release"
   Remove-OldReleases -Root $releasesRoot -Keep $KeepReleases
 
+  Write-Step "发送运维提醒 end"
+  Invoke-OpsNotify -Phase "end" -Version $newVersion
+  $script:OpsUpdateClosed = $true
+
   $deploySucceeded = $true
   Write-Host ""
   Write-Host "部署完成：$Repo@$resolvedCommit"
   Write-Host "Release: $releaseDir"
+}
+catch {
+  if ($script:OpsStartAttempted -and -not $script:OpsUpdateClosed) {
+    $isCancelled = $_.Exception -is [System.Management.Automation.PipelineStoppedException]
+    $opsFailurePhase = if ($isCancelled) { "cancelled" } else { "failed" }
+    $opsFailureReason = if ($isCancelled) {
+      "发布被手动中断"
+    }
+    else {
+      Get-OpsReason -Message $_.Exception.Message
+    }
+    Write-Warning "发布流程未完成，发送运维提醒 phase=$opsFailurePhase。"
+    Invoke-OpsNotify -Phase $opsFailurePhase -Version $newVersion -Reason $opsFailureReason
+    $script:OpsUpdateClosed = $true
+  }
+  throw
 }
 finally {
   if ($tempRoot -and (Test-Path -LiteralPath $tempRoot)) {

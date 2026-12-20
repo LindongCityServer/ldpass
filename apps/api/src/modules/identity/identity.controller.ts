@@ -17,6 +17,7 @@ import {
   AccountVerificationContextDto,
   AccountVerificationPinDto,
   AdminLoginDto,
+  AdminTokenLoginDto,
   ChangePasswordDto,
   ClientSessionQueryDto,
   DeleteAccountDto,
@@ -97,6 +98,22 @@ export class IdentityController {
     return {
       user,
       redirectTo: '/admin/users',
+    };
+  }
+
+  @Post('admin/token-login')
+  async loginWithAdminToken(
+    @Body() dto: AdminTokenLoginDto,
+    @Req() request: ApiRequestLike,
+    @Res({ passthrough: true }) response: ApiResponseLike,
+  ) {
+    assertLocalDevAdminLoginAllowed(request);
+    const result = await this.identityService.loginWithLocalAdminToken(dto, request);
+    await this.sessionAuth.createSession(result.user.id, request, response);
+
+    return {
+      user: result.user,
+      redirectTo: '/admin',
     };
   }
 
@@ -231,6 +248,22 @@ export class IdentityController {
     };
   }
 
+  @Get('account/export')
+  async exportAccount(@Req() request: ApiRequestLike): Promise<Response> {
+    const user = await this.sessionAuth.requireUser(request);
+    const data = await this.identityService.exportAccountData(user);
+    const fileName = `ldpass-account-export-${new Date().toISOString().slice(0, 10)}.json`;
+
+    return new Response(JSON.stringify(data, null, 2), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${fileName}"`,
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
+
   @Post('account/delete')
   async deleteAccount(
     @Body() dto: DeleteAccountDto,
@@ -238,7 +271,11 @@ export class IdentityController {
     @Res({ passthrough: true }) response: ApiResponseLike,
   ) {
     const user = await this.sessionAuth.requireUser(request);
-    const result = await this.identityService.deleteOwnAccount(user, dto.password);
+    const result = await this.identityService.deleteOwnAccount(
+      user,
+      dto.password ?? '',
+      dto.confirmUsername ?? '',
+    );
     await this.sessionAuth.clearSession(request, response);
 
     return result;
@@ -287,7 +324,7 @@ export class IdentityController {
   @Post('account/password')
   async changePassword(@Body() dto: ChangePasswordDto, @Req() request: ApiRequestLike) {
     const user = await this.sessionAuth.requireActiveUser(request);
-    return this.identityService.changePassword(user, dto.currentPassword, dto.nextPassword);
+    return this.identityService.changePassword(user, dto.currentPassword ?? '', dto.nextPassword);
   }
 
   @Post('account/server-account/rebind/start')

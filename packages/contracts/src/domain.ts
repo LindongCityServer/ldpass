@@ -35,7 +35,7 @@ export type ProviderWebhookChangeRequestKind =
 
 export type PassCategory = 'account' | 'identity_key' | 'ticket';
 
-export type BenefitType = 'amount' | 'points' | 'times';
+export type BenefitType = 'amount' | 'points' | 'times' | 'access';
 
 export type PassStatus =
   | 'Issued'

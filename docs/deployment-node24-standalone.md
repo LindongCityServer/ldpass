@@ -115,6 +115,72 @@ QQ_CONNECT_REDIRECT_URI="https://ldpass.example.com/api/auth/qq/callback"
 
 登录流程、state 设计、失败提示码与本地调试限制见包内 `docs/qq-connect-login.md`。
 
+### 发布运维提醒（雨城通 QQ 机器人）
+
+独立包内置 `ops-notify.mjs`。如果启用了雨城通运维提醒，在 `.env` 中补充（地址/token 由雨城通运维提供，待联调填写，不要提交真实值）：
+
+```env
+YCT_OPS_NOTIFY_URL="https://<雨城通运维提供的地址>"
+YCT_OPS_NOTIFY_TOKEN="<雨城通运维提供的 token>"
+# 可选：token 不写 .env 时从文件读取；TOKEN 为空才生效
+YCT_OPS_NOTIFY_TOKEN_FILE=""
+YCT_OPS_NOTIFY_TIMEOUT_MS=7000
+YCT_OPS_NOTIFY_ENABLED=true
+```
+
+未配置 URL/token 时只记录 info 日志并跳过，本地开发和 CI 不受影响。完整契约、手动命令和失败行为见包内 `docs/ops-notify.md`。
+
+`deploy-start.mjs` 会在启动 Next.js 前发起 `start`，在 `http://127.0.0.1:3200/api/health` 返回 `ok:true` 后发送 `end`；密钥校验失败、`prisma db push` 失败或启动失败会发送 `failed`。通知失败只记 warning，不改变启动/退出码。
+
+手动补发（在独立包根目录）：
+
+```powershell
+node ops-notify.mjs start --env-file .env --summary "手动更新" --expected-minutes 10
+node ops-notify.mjs status --env-file .env
+node ops-notify.mjs end --env-file .env
+node ops-notify.mjs failed --env-file .env --reason "健康检查未通过"
+node ops-notify.mjs rolled_back --env-file .env --version 2026.11.22 --reason "已回滚到上一版本"
+```
+
+### 管理后台新动态 QQ 私聊提醒
+
+此功能覆盖新用户注册、头像审核、发卡方申请及资料/API 密钥/Webhook 变更、卡面模板和票券字段审核、新争议、存储告警。
+
+1. 在机器人服务器部署支持 `/admin-activity` 的雨城通 QQ 机器人版本，并在机器人环境文件中配置以下变量。
+
+   ```env
+   QQ_BOT_EVENT_PORT=8765
+   QQ_BOT_EVENT_BIND=127.0.0.1
+   QQ_BOT_ADMIN_ACTIVITY_TOKEN="填写至少 16 位随机串"
+   QQ_BOT_ADMIN_ACTIVITY_STATE_PATH=state/admin-activity.json
+   QQ_BOT_OPS_RECIPIENT_PATH=state/ops-recipients.json
+   QQ_BOT_OPS_STATE_PATH=state/ops-reminders.json
+   ```
+
+2. 在临东通部署根目录的 `.env` 中填写发送配置。同机部署时，URL 可用 `http://127.0.0.1:8765/admin-activity`，token 与机器人端 `QQ_BOT_ADMIN_ACTIVITY_TOKEN` 一致。跨机部署时，填写能转发到该接口的 HTTPS relay 地址，并按 relay 的鉴权配置填写 token。
+
+   ```env
+   YCT_QQ_BOT_ADMIN_ACTIVITY_URL="https://<雨城通提供的管理后台动态 relay 地址>"
+   YCT_QQ_BOT_ADMIN_ACTIVITY_TOKEN="<relay 使用的 Bearer token>"
+   # 可选，TOKEN 为空时从文件读取。建议填写绝对路径。
+   YCT_QQ_BOT_ADMIN_ACTIVITY_TOKEN_FILE=""
+   YCT_QQ_BOT_ADMIN_ACTIVITY_TIMEOUT_MS=7000
+   YCT_QQ_BOT_ADMIN_ACTIVITY_ENABLED=true
+   # 建议填写部署目录之外的可写绝对路径，升级时保留队列。
+   LDPASS_ADMIN_ACTIVITY_STATE_DIR="D:/wwwroot/ldpass/shared/admin-activity"
+   LDPASS_ADMIN_ACTIVITY_FLUSH_INTERVAL_SECONDS=30
+   ```
+
+   Linux 可将队列目录设为 `/www/ldpass/shared/admin-activity`。留空时队列位于运行时工作目录的 `.ldpass-admin-activity` 下，当前独立包运行时工作目录为 `apps/web`。相对的 token 文件路径也按运行时工作目录解析。
+
+3. 管理员先加机器人好友并私聊发送 `/运维`，让机器人记录接收人。接收人沿用运维提醒的好友列表。
+4. 保存配置后重启机器人和临东通。在机器人服务器访问 `http://127.0.0.1:8765/health`，确认返回 `adminActivity: true`。跨机 relay 需转发 JSON 请求体与鉴权信息，并允许上述临东通事件类别。
+5. 通过临东通提交一条真实的待审核事项，例如新用户注册申请，确认收到私聊。日志中可按 `[admin-activity]` 查看发送结果。QQ 主动消息失败并进入机器人 pending 时，私聊 `/运维` 可补发。
+
+临东通运行环境需要能够访问配置的 relay，且运行账号需要具备队列目录读写权限。更新部署包时保留外置队列目录，以及机器人接收人与 pending 状态。新配置会在进程重启后生效。
+
+发送端会在 relay 暂时不可用时保留队列并定时重试。完整事件范围、两端配置和排查方法见包内 `docs/admin-activity-notify.md`。
+
 ### 更换 pepper（已有用户数据时）
 
 不要把旧 pepper 直接覆盖掉，否则所有已存密码和 PIN 哈希都会立即失效。正确顺序：
@@ -239,6 +305,8 @@ $env:LDPASS_NODE24="D:\runtime\node-v24\node.exe"
 ```powershell
 curl http://127.0.0.1:3200/api/health
 ```
+
+`deploy-start.mjs` 也用这个地址判断新版本是否启动成功，并在通过后发送运维提醒 `end`。
 
 Linux 服务器则需要确保 `node -v` 已经是 `v24.x.x`，或在进程管理器里填写 Node v24 的绝对路径，然后执行：
 

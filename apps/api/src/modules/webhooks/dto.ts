@@ -15,6 +15,8 @@ import type { DomainEventType } from '@ldpass/contracts';
 export const providerWebhookEventTypes = [
   'PassIssued',
   'PassAddedToWallet',
+  'AccessKeyCreated',
+  'AccessKeyRevoked',
   'AddPassTokenRevoked',
   'AddPassTokenReissued',
   'WalletActionLinkCreated',

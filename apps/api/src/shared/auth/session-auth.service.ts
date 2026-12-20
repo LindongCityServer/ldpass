@@ -1,5 +1,5 @@
 import { ForbiddenException, Inject, Injectable, UnauthorizedException } from '../../framework.js';
-import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { UserRole } from '@ldpass/contracts';
 import type { EventBus } from '@ldpass/event-bus';
 import { EVENT_BUS } from '@ldpass/event-bus';
@@ -16,6 +16,8 @@ import {
   serializeExpiredEmbeddedAuthCookie,
   serializeExpiredAuthCookies,
 } from './cookie.js';
+import { isPasswordlessHash } from './password-state.js';
+import { ADMIN_API_TOKEN_HEADER, AdminApiTokenService } from './admin-api-token.service.js';
 
 export const SESSION_COOKIE_NAME = 'ldpass_session';
 const CLIENT_SESSION_COOKIE_PREFIX = 'ldpass_client_session_';
@@ -35,6 +37,8 @@ export interface AuthenticatedUser {
   avatarUrl: string | null;
   avatarFallbackUrl: string | null;
   expirationReminderDays: number;
+  /** 是否设置过密码；QQ 一键开通的账户为 false。 */
+  hasPassword: boolean;
 }
 
 export interface AuthenticatedSessionContext {
@@ -48,6 +52,7 @@ export class SessionAuthService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(EVENT_BUS) private readonly eventBus: EventBus,
+    private readonly adminApiTokens: AdminApiTokenService,
   ) {}
 
   async createSession(
@@ -236,6 +241,7 @@ export class SessionAuthService {
         avatarUrl: this.resolveUserAvatarUrl(user),
         avatarFallbackUrl: this.resolveUserAvatarFallbackUrl(user),
         expirationReminderDays: user.expirationReminderDays,
+        hasPassword: !isPasswordlessHash(user.passwordHash),
       },
       sessionId: session.id,
       deviceId: session.deviceId,
@@ -285,6 +291,7 @@ export class SessionAuthService {
           avatarUrl: this.resolveUserAvatarUrl(session.user),
           avatarFallbackUrl: this.resolveUserAvatarFallbackUrl(session.user),
           expirationReminderDays: session.user.expirationReminderDays,
+          hasPassword: !isPasswordlessHash(session.user.passwordHash),
         };
       }
     }
@@ -333,6 +340,11 @@ export class SessionAuthService {
   }
 
   async requireAdmin(request: ApiRequestLike): Promise<AuthenticatedUser> {
+    const token = readProvidedAdminToken(request);
+    if (token) {
+      return this.requireAdminByToken(token);
+    }
+
     const user = await this.requireActiveUser(request);
 
     if (user.role !== 'admin' && user.role !== 'super_admin') {
@@ -340,6 +352,84 @@ export class SessionAuthService {
     }
 
     return user;
+  }
+
+  async requireSuperAdmin(request: ApiRequestLike): Promise<AuthenticatedUser> {
+    const user = await this.requireAdmin(request);
+
+    if (user.role !== 'super_admin') {
+      throw new ForbiddenException('需要超级管理员权限。');
+    }
+
+    return user;
+  }
+
+  /**
+   * 管理员 Token 鉴权。
+   *
+   * 支持环境变量 `LDPASS_ADMIN_API_TOKEN` 的全局引导 Token（等价超级管理员），
+   * 以及管理员在后台生成的个人 Token（继承 Owner 当前的 Active 状态和管理员角色）。
+   * 请求一旦显式携带 Token 但校验失败，即使同时存在有效 Cookie 也直接失败，
+   * 避免“Token 错误但仍用 Cookie 成功”的歧义。
+   */
+  private async requireAdminByToken(token: string): Promise<AuthenticatedUser> {
+    const globalToken = process.env.LDPASS_ADMIN_API_TOKEN?.trim();
+    if (globalToken && globalToken.length >= 24 && timingSafeEqualText(globalToken, token)) {
+      return createGlobalAdminUser();
+    }
+
+    const record = await this.adminApiTokens.resolveToken(token);
+    if (!record) {
+      throw new UnauthorizedException('管理员 Token 无效、已过期或已撤销。');
+    }
+
+    const owner = await this.prisma.user.findUnique({
+      where: {
+        id: record.ownerUserId,
+      },
+    });
+
+    if (
+      !owner ||
+      owner.status !== 'Active' ||
+      (owner.role !== 'admin' && owner.role !== 'super_admin')
+    ) {
+      throw new ForbiddenException('该 Token 的所有者已不是有效管理员。');
+    }
+
+    await this.adminApiTokens.touchToken(record);
+    return this.toAuthenticatedUser(owner);
+  }
+
+  private toAuthenticatedUser(user: {
+    id: string;
+    username: string;
+    email: string;
+    role: UserRole;
+    status: string;
+    reviewInfo: string | null;
+    reviewRejectedReason: string | null;
+    serverAccountName: string | null;
+    serverAccountVerified: boolean;
+    avatarUrl: string | null;
+    expirationReminderDays: number;
+    passwordHash: string;
+  }): AuthenticatedUser {
+    return {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      role: user.role,
+      status: user.status,
+      reviewInfo: user.reviewInfo,
+      reviewRejectedReason: user.reviewRejectedReason,
+      serverAccountName: user.serverAccountName,
+      serverAccountVerified: user.serverAccountVerified,
+      avatarUrl: this.resolveUserAvatarUrl(user),
+      avatarFallbackUrl: this.resolveUserAvatarFallbackUrl(user),
+      expirationReminderDays: user.expirationReminderDays,
+      hasPassword: !isPasswordlessHash(user.passwordHash),
+    };
   }
 
   private readCookieTokens(request: ApiRequestLike, name: string): string[] {
@@ -478,4 +568,46 @@ export class SessionAuthService {
         : [];
     response.setHeader('Set-Cookie', [...existingCookies, cookie]);
   }
+}
+
+function readProvidedAdminToken(request: ApiRequestLike): string | undefined {
+  const headerToken = readHeader(request, ADMIN_API_TOKEN_HEADER)?.trim();
+  if (headerToken) {
+    return headerToken;
+  }
+
+  const authorization = readHeader(request, 'authorization')?.trim();
+  if (!authorization) {
+    return undefined;
+  }
+
+  const match = /^Bearer\s+(.+)$/iu.exec(authorization);
+  return match?.[1]?.trim() || undefined;
+}
+
+function timingSafeEqualText(expected: string, actual: string): boolean {
+  const expectedBuffer = Buffer.from(expected, 'utf8');
+  const actualBuffer = Buffer.from(actual, 'utf8');
+  if (expectedBuffer.length !== actualBuffer.length) {
+    return false;
+  }
+  return timingSafeEqual(expectedBuffer, actualBuffer);
+}
+
+function createGlobalAdminUser(): AuthenticatedUser {
+  return {
+    id: 'remote-admin-api',
+    username: '远程管理接口',
+    email: '',
+    role: 'super_admin',
+    status: 'Active',
+    reviewInfo: null,
+    reviewRejectedReason: null,
+    serverAccountName: null,
+    serverAccountVerified: false,
+    avatarUrl: null,
+    avatarFallbackUrl: null,
+    expirationReminderDays: 7,
+    hasPassword: false,
+  };
 }

@@ -17,6 +17,7 @@ interface SessionResponse {
     avatarUrl: string | null;
     avatarFallbackUrl: string | null;
     expirationReminderDays: number;
+    hasPassword: boolean;
   } | null;
 }
 
@@ -84,6 +85,17 @@ interface AccountQqLinksResponse {
   links: AccountQqLink[];
 }
 
+interface AccountQqConnectBinding {
+  nickname: string | null;
+  avatarUrl: string | null;
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+interface AccountQqConnectResponse {
+  binding: AccountQqConnectBinding | null;
+}
+
 interface QqLinkCodeResponse {
   code: string;
   expiresAt: string;
@@ -126,6 +138,7 @@ type AccountDialog =
   | 'password'
   | 'pin'
   | 'server'
+  | 'qqConnect'
   | 'qqLinks'
   | 'deviceApprovals'
   | 'devices'
@@ -168,6 +181,8 @@ export function AccountPanel({ initialDialog = null }: { initialDialog?: Account
   const [devices, setDevices] = useState<AccountDevice[]>([]);
   const [deviceApprovals, setDeviceApprovals] = useState<DeviceLoginApproval[]>([]);
   const [qqLinks, setQqLinks] = useState<AccountQqLink[]>([]);
+  const [qqConnectBinding, setQqConnectBinding] = useState<AccountQqConnectBinding | null>(null);
+  const [isUnlinkingQqConnect, setIsUnlinkingQqConnect] = useState(false);
   const [qqLinkCode, setQqLinkCode] = useState<QqLinkCodeResponse | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -222,6 +237,7 @@ export function AccountPanel({ initialDialog = null }: { initialDialog?: Account
           setDevices([]);
           setDeviceApprovals([]);
           setQqLinks([]);
+          setQqConnectBinding(null);
           setMessage(formatInactiveAccountMessage(result.user.status));
           return;
         }
@@ -229,10 +245,11 @@ export function AccountPanel({ initialDialog = null }: { initialDialog?: Account
         setIsDevicesLoading(true);
         setIsDeviceApprovalsLoading(true);
         setIsQqLinksLoading(true);
-        const [devicesResult, approvalsResult, qqLinksResult] = await Promise.all([
+        const [devicesResult, approvalsResult, qqLinksResult, qqConnectResult] = await Promise.all([
           getJson<AccountDevicesResponse>('/api/auth/account/devices'),
           getJson<DeviceLoginApprovalsResponse>('/api/auth/account/device-login-approvals'),
           getJson<AccountQqLinksResponse>('/api/account/qq-links'),
+          getJson<AccountQqConnectResponse>('/api/auth/qq/binding'),
         ]);
 
         if (!isMounted) {
@@ -242,6 +259,7 @@ export function AccountPanel({ initialDialog = null }: { initialDialog?: Account
         setDevices(devicesResult.devices);
         setDeviceApprovals(approvalsResult.approvals);
         setQqLinks(qqLinksResult.links);
+        setQqConnectBinding(qqConnectResult.binding);
       } catch (error) {
         if (isMounted) {
           setMessage(error instanceof Error ? error.message : '读取会话失败。');
@@ -278,8 +296,15 @@ export function AccountPanel({ initialDialog = null }: { initialDialog?: Account
 
     const form = new FormData(event.currentTarget);
     const password = String(form.get('password') ?? '');
+    const confirmUsername = String(form.get('confirmUsername') ?? '');
+    const passwordless = session?.hasPassword === false;
 
-    if (!password) {
+    if (passwordless) {
+      if (confirmUsername.trim() !== (session?.username ?? '')) {
+        setMessage('请输入当前用户名后再注销账户。');
+        return;
+      }
+    } else if (!password) {
       setMessage('请输入当前密码后再注销账户。');
       return;
     }
@@ -292,7 +317,10 @@ export function AccountPanel({ initialDialog = null }: { initialDialog?: Account
     setMessage(null);
 
     try {
-      await postJson('/api/auth/account/delete', { password });
+      await postJson(
+        '/api/auth/account/delete',
+        passwordless ? { confirmUsername: confirmUsername.trim() } : { password },
+      );
       setMessage('账户已注销，正在返回注册页面。');
       window.location.href = '/register';
     } catch (error) {
@@ -341,9 +369,10 @@ export function AccountPanel({ initialDialog = null }: { initialDialog?: Account
     const currentPassword = String(form.get('currentPassword') ?? '');
     const nextPassword = String(form.get('nextPassword') ?? '');
     const confirmPassword = String(form.get('confirmPassword') ?? '');
+    const passwordless = session?.hasPassword === false;
 
-    if (!currentPassword || !nextPassword || !confirmPassword) {
-      setMessage('请输入当前密码和新密码。');
+    if ((!passwordless && !currentPassword) || !nextPassword || !confirmPassword) {
+      setMessage(passwordless ? '请输入新密码。' : '请输入当前密码和新密码。');
       return;
     }
 
@@ -356,12 +385,12 @@ export function AccountPanel({ initialDialog = null }: { initialDialog?: Account
     setMessage(null);
 
     try {
-      await postJson('/api/auth/account/password', {
-        currentPassword,
-        nextPassword,
-      });
+      await postJson(
+        '/api/auth/account/password',
+        passwordless ? { nextPassword } : { currentPassword, nextPassword },
+      );
       formElement.reset();
-      setMessage('密码已修改，下次登录请使用新密码。');
+      setMessage(passwordless ? '密码已设置，之后也能用密码登录。' : '密码已修改，下次登录请使用新密码。');
       setActiveDialog(null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '修改密码失败。');
@@ -677,6 +706,29 @@ export function AccountPanel({ initialDialog = null }: { initialDialog?: Account
     }
   };
 
+  const unlinkQqConnect = async () => {
+    if (
+      !window.confirm(
+        '解绑这个 QQ 身份吗？解绑后将不能再用它登录临东通，需要重新点击「用 QQ 帐号登录」绑定。',
+      )
+    ) {
+      return;
+    }
+
+    setIsUnlinkingQqConnect(true);
+    setMessage(null);
+
+    try {
+      await deleteJson('/api/auth/qq/binding');
+      setQqConnectBinding(null);
+      setMessage('已解绑 QQ 登录。');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '解绑 QQ 登录失败。');
+    } finally {
+      setIsUnlinkingQqConnect(false);
+    }
+  };
+
   const resolveDeviceApproval = async (
     approval: DeviceLoginApproval,
     action: 'approve' | 'reject',
@@ -911,6 +963,26 @@ export function AccountPanel({ initialDialog = null }: { initialDialog?: Account
               <button
                 className="account-setting-item"
                 type="button"
+                onClick={() => setActiveDialog('qqConnect')}
+              >
+                <span className="material-symbols-rounded" aria-hidden="true">
+                  link
+                </span>
+                <div>
+                  <strong>QQ 登录</strong>
+                  <small>
+                    {qqConnectBinding
+                      ? `已绑定：${qqConnectBinding.nickname ?? 'QQ 用户'}`
+                      : '未绑定，可绑定后用 QQ 登录'}
+                  </small>
+                </div>
+                <span className="material-symbols-rounded" aria-hidden="true">
+                  chevron_right
+                </span>
+              </button>
+              <button
+                className="account-setting-item"
+                type="button"
                 onClick={() => setActiveDialog('qqLinks')}
               >
                 <span className="material-symbols-rounded" aria-hidden="true">
@@ -964,6 +1036,18 @@ export function AccountPanel({ initialDialog = null }: { initialDialog?: Account
                   chevron_right
                 </span>
               </button>
+              <a className="account-setting-item" href="/api/auth/account/export" download>
+                <span className="material-symbols-rounded" aria-hidden="true">
+                  download
+                </span>
+                <div>
+                  <strong>导出我的数据</strong>
+                  <small>下载账户、卡券、流水与绑定信息的 JSON 副本</small>
+                </div>
+                <span className="material-symbols-rounded" aria-hidden="true">
+                  chevron_right
+                </span>
+              </a>
               <button
                 className="account-setting-item account-setting-danger"
                 type="button"
@@ -1148,15 +1232,21 @@ export function AccountPanel({ initialDialog = null }: { initialDialog?: Account
 
               {activeDialog === 'password' ? (
                 <form className="stacked-form" onSubmit={changePassword} noValidate>
-                  <label>
-                    <span>当前密码</span>
-                    <input
-                      type="password"
-                      name="currentPassword"
-                      autoComplete="current-password"
-                      required
-                    />
-                  </label>
+                  {session.hasPassword === false ? (
+                    <p className="empty-note">
+                      这个账号是通过 QQ 登录自动开通的，还没有设置密码。设置后可以用用户名和密码登录。
+                    </p>
+                  ) : (
+                    <label>
+                      <span>当前密码</span>
+                      <input
+                        type="password"
+                        name="currentPassword"
+                        autoComplete="current-password"
+                        required
+                      />
+                    </label>
+                  )}
                   <label>
                     <span>新密码</span>
                     <input
@@ -1225,6 +1315,66 @@ export function AccountPanel({ initialDialog = null }: { initialDialog?: Account
                     </button>
                   </div>
                 </form>
+              ) : null}
+
+              {activeDialog === 'qqConnect' ? (
+                <section className="stacked-form" aria-label="QQ 登录">
+                  <p className="empty-note">
+                    绑定 QQ 后可以直接用 QQ 账号登录临东通。登录时只获取 QQ 昵称、头像与
+                    openid，不会获取好友列表、群聊或空间内容。
+                  </p>
+
+                  {qqConnectBinding ? (
+                    <div className="account-device-list">
+                      <article className="account-device-item">
+                        <div>
+                          <strong>{qqConnectBinding.nickname ?? 'QQ 用户'}</strong>
+                          <span>绑定时间：{formatAccountDate(qqConnectBinding.createdAt)}</span>
+                          <span>
+                            最近登录：
+                            {qqConnectBinding.lastLoginAt
+                              ? formatAccountDate(qqConnectBinding.lastLoginAt)
+                              : '尚未通过 QQ 登录'}
+                          </span>
+                        </div>
+                        {qqConnectBinding.avatarUrl ? (
+                          <img
+                            className="avatar"
+                            src={qqConnectBinding.avatarUrl}
+                            alt=""
+                            width={40}
+                            height={40}
+                          />
+                        ) : null}
+                      </article>
+                    </div>
+                  ) : (
+                    <p className="empty-note">当前没有绑定 QQ 登录。</p>
+                  )}
+
+                  <div className="form-actions compact-actions">
+                    {qqConnectBinding ? (
+                      <button
+                        className="danger-action"
+                        type="button"
+                        disabled={isUnlinkingQqConnect}
+                        onClick={() => void unlinkQqConnect()}
+                      >
+                        {isUnlinkingQqConnect ? '解绑中' : '解绑 QQ 登录'}
+                      </button>
+                    ) : (
+                      <a
+                        className="primary-action"
+                        href="/api/auth/qq/start?redirect=%2Faccount&origin=%2Faccount"
+                      >
+                        <span className="material-symbols-rounded" aria-hidden="true">
+                          link
+                        </span>
+                        <span>绑定 QQ</span>
+                      </a>
+                    )}
+                  </div>
+                </section>
               ) : null}
 
               {activeDialog === 'qqLinks' ? (
@@ -1436,15 +1586,22 @@ export function AccountPanel({ initialDialog = null }: { initialDialog?: Account
               {activeDialog === 'delete' ? (
                 <form className="stacked-form danger-zone" onSubmit={deleteAccount} noValidate>
                   <p>注销后当前账号将被删除，已有关联记录会按系统规则保留或脱敏用于审计。</p>
-                  <label>
-                    <span>当前密码</span>
-                    <input
-                      type="password"
-                      name="password"
-                      autoComplete="current-password"
-                      required
-                    />
-                  </label>
+                  {session.hasPassword === false ? (
+                    <label>
+                      <span>输入当前用户名确认（{session.username}）</span>
+                      <input type="text" name="confirmUsername" autoComplete="off" required />
+                    </label>
+                  ) : (
+                    <label>
+                      <span>当前密码</span>
+                      <input
+                        type="password"
+                        name="password"
+                        autoComplete="current-password"
+                        required
+                      />
+                    </label>
+                  )}
                   <div className="form-actions">
                     <button className="danger-action" type="submit" disabled={isDeleting}>
                       <span className="material-symbols-rounded" aria-hidden="true">
@@ -1470,6 +1627,7 @@ function getAccountDialogTitle(dialog: AccountDialog): string {
     password: '密码',
     pin: 'PIN',
     server: '服务器账号',
+    qqConnect: 'QQ 登录',
     qqLinks: 'QQ 绑定',
     deviceApprovals: '新设备确认',
     devices: '登录设备',

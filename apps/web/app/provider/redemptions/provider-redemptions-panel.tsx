@@ -17,7 +17,7 @@ interface ProviderRedemptionPass {
   displayName: string;
   title: string;
   category: 'account' | 'identity_key' | 'ticket';
-  benefitType: 'amount' | 'points' | 'times';
+  benefitType: 'amount' | 'points' | 'times' | 'access';
   status: string;
   hideTitle?: boolean;
   publicNumber: string | null;
@@ -95,7 +95,7 @@ export function ProviderRedemptionsPanel({ initialCardNumber }: ProviderRedempti
       const result = await getJson<ProviderRedemptionsResponse>(
         '/api/provider/redemptions?take=10',
       );
-      setRedemptionRequests(result.redemptionRequests);
+      setRedemptionRequests(result.redemptionRequests.filter((request) => request.pass.benefitType !== 'access'));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '读取核销记录失败。');
     } finally {
@@ -120,6 +120,10 @@ export function ProviderRedemptionsPanel({ initialCardNumber }: ProviderRedempti
         const result = await getJson<ProviderRedemptionPreviewResponse>(
           `/api/provider/redemptions/pass-preview?cardNumber=${encodeURIComponent(cardNumber)}`,
         );
+        if (result.pass.benefitType === 'access') {
+          setMessage('该证件为非消耗型访问资格，不支持核销。');
+          return null;
+        }
         setPreview(result);
         setCardNumberInput(cardNumber);
         if (options.showReadyMessage) {
@@ -199,6 +203,7 @@ export function ProviderRedemptionsPanel({ initialCardNumber }: ProviderRedempti
     setMessage(null);
 
     try {
+      if (!preview && !(await loadPreview(cardNumber))) return;
       const result = await postJson<CreateProviderRedemptionResponse>(
         '/api/provider/redemptions/by-card-number',
         {

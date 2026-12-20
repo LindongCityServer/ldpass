@@ -54,6 +54,13 @@ export class RegisterServerStartDto {
   serverId!: string;
 }
 
+export class AdminTokenLoginDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(300)
+  token!: string;
+}
+
 export class ResubmitReviewDto {
   @IsString()
   @MinLength(2)
@@ -154,10 +161,17 @@ export class AdminLoginDto extends LoginDto {
 }
 
 export class DeleteAccountDto {
+  @IsOptional()
   @IsString()
   @MinLength(1)
   @MaxLength(128)
-  password!: string;
+  password?: string;
+
+  /** 无密码账户（QQ 一键开通）用当前用户名确认注销。 */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  confirmUsername?: string;
 }
 
 export class SetPinDto {
@@ -172,10 +186,11 @@ export class SetPinDto {
 }
 
 export class ChangePasswordDto {
+  /** 首次设置密码（QQ 一键开通账户）时不填。 */
+  @IsOptional()
   @IsString()
-  @MinLength(1)
   @MaxLength(128)
-  currentPassword!: string;
+  currentPassword?: string;
 
   @IsString()
   @MinLength(8)

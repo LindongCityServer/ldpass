@@ -135,3 +135,55 @@ function anonymizeJsonValue(
 
   return value;
 }
+
+interface ExternalIdentityClient {
+  qqConnectBinding: {
+    deleteMany(args: Prisma.QqConnectBindingDeleteManyArgs): Promise<{ count: number }>;
+  };
+  yctQqLink: {
+    updateMany(args: Prisma.YctQqLinkUpdateManyArgs): Promise<{ count: number }>;
+  };
+  yctQqLinkCode: {
+    updateMany(args: Prisma.YctQqLinkCodeUpdateManyArgs): Promise<{ count: number }>;
+  };
+}
+
+/**
+ * 账户注销或被管理员删除时解除外部身份绑定。
+ *
+ * 隐私政策承诺「解除或匿名化 QQ 绑定关系」，这里落实为：
+ * QQ 互联登录绑定直接删除（openid 属于可直接识别账号的信息），
+ * QQ 机器人绑定与未使用的绑定码置为失效，但保留历史行以维持审计完整性。
+ */
+export async function releaseExternalIdentities(
+  client: ExternalIdentityClient,
+  userId: string,
+): Promise<void> {
+  await client.qqConnectBinding.deleteMany({
+    where: {
+      userId,
+    },
+  });
+
+  await client.yctQqLink.updateMany({
+    where: {
+      ldpassUserId: userId,
+      status: 'active',
+    },
+    data: {
+      status: 'revoked',
+      activeKey: null,
+    },
+  });
+
+  await client.yctQqLinkCode.updateMany({
+    where: {
+      ldpassUserId: userId,
+      status: 'active',
+    },
+    data: {
+      status: 'revoked',
+      activeUserId: null,
+    },
+  });
+}

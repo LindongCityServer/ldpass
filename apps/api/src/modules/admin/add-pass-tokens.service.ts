@@ -33,8 +33,14 @@ export class AddPassTokensService {
     const providerSlug = dto.providerSlug.trim().toLowerCase();
     const displayName = dto.displayName.trim();
     const title = dto.title.trim();
+    if (dto.benefitType !== 'access' && dto.recipientUsername != null) throw new BadRequestException('仅通行证支持定向签发。');
+    if (dto.benefitType === 'access' && dto.category !== 'identity_key') throw new BadRequestException('access 只能用于 identity_key。');
+    if (dto.benefitType === 'access' && !dto.recipientUsername?.trim()) throw new BadRequestException('access 必须指定 recipientUsername。');
+    if (dto.benefitType === 'access' && dto.initialValue !== '0') throw new BadRequestException('access initialValue 必须为 0。');
 
     const result = await this.prisma.$transaction(async (tx) => {
+      const recipientUser = dto.benefitType === 'access' ? await tx.user.findFirst({ where: { username: dto.recipientUsername!.trim(), status: 'Active', ...(dto.requireServerVerifiedUser ? { serverAccountVerified: true } : {}) }, select: { id: true } }) : null;
+      if (dto.benefitType === 'access' && !recipientUser) throw new BadRequestException('指定领取人不存在或未启用。');
       const provider = await tx.provider.upsert({
         where: {
           slug: providerSlug,
@@ -78,9 +84,12 @@ export class AddPassTokensService {
           },
           rules: {
             transferable: false,
-            shareable: true,
+            shareable: dto.benefitType === 'access' ? false : true,
             allowOverdraft: false,
-            allowFrozenBalance: true,
+            allowFrozenBalance: dto.benefitType === 'access' ? false : true,
+            allowTopUpIn: false,
+            allowTopUpOut: false,
+            requireServerVerifiedUser: dto.requireServerVerifiedUser ?? false,
             expirationReminderDefaultDays: 7,
           },
           reviewedById: admin.id,
@@ -139,6 +148,7 @@ export class AddPassTokensService {
           providerId: provider.id,
           templateId: template.id,
           passId: pass.id,
+          recipientUserId: recipientUser?.id ?? null,
           requireServerVerifiedUser: dto.requireServerVerifiedUser ?? false,
           expiresAt,
         },
@@ -403,6 +413,10 @@ export class AddPassTokensService {
         throw new BadRequestException('关联卡券不存在或与领取码不匹配。');
       }
 
+      if (token.template.benefitType === 'access' && (!token.recipientUserId || (pass.expiresAt && pass.expiresAt <= now))) {
+        throw new BadRequestException('通行证未指定领取人或已过期，不能重发。');
+      }
+
       if (pass.userId || pass.status !== 'Issued') {
         throw new BadRequestException('关联卡券已被领取或状态不可重发。');
       }
@@ -427,6 +441,7 @@ export class AddPassTokensService {
       const revokedToken = await tx.addPassToken.update({
         where: {
           id: token.id,
+          status: token.status, claimedAt: null,
         },
         data: {
           status: 'Revoked',
@@ -441,6 +456,7 @@ export class AddPassTokensService {
           providerId: token.providerId,
           templateId: token.templateId,
           passId: token.passId,
+          recipientUserId: token.recipientUserId,
           requireServerVerifiedUser: token.requireServerVerifiedUser,
           expiresAt,
         },

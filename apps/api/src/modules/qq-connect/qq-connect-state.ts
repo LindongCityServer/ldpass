@@ -11,23 +11,26 @@ export const QQ_CONNECT_STATE_COOKIE = 'ldpass_qq_state';
 export interface QqConnectStatePayload {
   state: string;
   redirectPath: string;
+  originPath: string;
   expiresAt: number;
 }
 
 /**
  * 生成一次性的 state 与对应的签名 Cookie。
  *
- * state 的完整载荷（含回跳路径与过期时间）都放在这个 HttpOnly Cookie 里，
+ * state 的完整载荷（含回跳路径、发起页与过期时间）都放在这个 HttpOnly Cookie 里，
  * 并用 SESSION_SECRET 做 HMAC 签名；回调时既校验签名也校验 state 是否一致，
  * 避免 CSRF 和「回调地址被塞入任意跳转」两种情况。
  */
 export function createQqConnectState(
   secret: string,
   redirectPath: string,
+  originPath: string,
 ): { state: string; cookieValue: string } {
   const payload: QqConnectStatePayload = {
     state: randomBytes(18).toString('base64url'),
     redirectPath,
+    originPath,
     expiresAt: Date.now() + STATE_TTL_MS,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -83,6 +86,7 @@ export function readQqConnectState(
     return {
       state: candidate.state,
       redirectPath: candidate.redirectPath,
+      originPath: normalizeQqConnectOrigin(candidate.originPath),
       expiresAt: candidate.expiresAt,
     };
   } catch {
@@ -177,6 +181,17 @@ export function normalizeQqConnectRedirectPath(rawValue: string | undefined): st
   }
 
   return value;
+}
+
+const QQ_CONNECT_ORIGIN_PATHS = new Set(['/', '/login', '/register', '/account']);
+
+/**
+ * 发起登录的页面，只允许已知入口，便于失败时回到用户原本所在的页面。
+ */
+export function normalizeQqConnectOrigin(rawValue: string | undefined): string {
+  const value = rawValue?.trim() ?? '';
+
+  return QQ_CONNECT_ORIGIN_PATHS.has(value) ? value : '/login';
 }
 
 function signStatePayload(secret: string, encoded: string): string {

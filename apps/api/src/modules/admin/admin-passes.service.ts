@@ -469,6 +469,7 @@ export class AdminPassesService {
       throw new NotFoundException('卡券不存在。');
     }
 
+    if (pass.template.benefitType === 'access') throw new BadRequestException('通行证不能调整余额。');
     if (pass.status === 'Archived') {
       throw new BadRequestException('已归档卡券不能调整权益。');
     }
@@ -713,6 +714,7 @@ export class AdminPassesService {
       throw new BadRequestException('这笔额度补充流水方向异常，不能自动冲正。');
     }
 
+    if (sourceEntry.benefitType === 'access' || targetEntry.benefitType === 'access') throw new BadRequestException('通行证不能冲正充值。');
     if (sourceEntry.benefitType !== targetEntry.benefitType) {
       throw new BadRequestException('来源卡和目标卡权益类型不一致，不能自动冲正。');
     }
@@ -1034,25 +1036,34 @@ export class AdminPassesService {
     const now = new Date();
     await this.verifyAdminPin(admin, dto.secondFactor, challengeId, now, 'sensitive_action');
 
-    const updatedPass = await this.prisma.pass.update({
-      where: {
-        id: pass.id,
-      },
-      data: {
-        status: nextStatus,
-      },
-      include: {
-        provider: true,
-        template: true,
-        templateVersion: true,
-        user: {
-          select: {
-            id: true,
-            username: true,
-            email: true,
+    if (pass.template.benefitType === 'access' && (!pass.userId || (nextStatus === 'Frozen' && pass.status !== 'Active'))) {
+      throw new BadRequestException('仅已领取的有效通行证可以冻结或解冻。');
+    }
+    const updatedPass = await this.prisma.$transaction(async (tx) => {
+      const updatedPass = await tx.pass.update({
+        where: {
+          id: pass.id, status: pass.status, archivedAt: null,
+        },
+        data: {
+          status: nextStatus,
+        },
+        include: {
+          provider: true,
+          template: true,
+          templateVersion: true,
+          user: {
+            select: {
+              id: true,
+              username: true,
+              email: true,
+            },
           },
         },
-      },
+      });
+      if (nextStatus === 'Frozen') {
+        await tx.accessKey.updateMany({ where: { passId: pass.id, revokedAt: null }, data: { revokedAt: new Date() } });
+      }
+      return updatedPass;
     });
 
     await this.eventBus.publish({

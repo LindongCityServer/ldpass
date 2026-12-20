@@ -521,6 +521,10 @@ export class AdminProvidersService {
           reviewReason: reason,
         },
       });
+      await transaction.accessKey.updateMany({
+        where: { pass: { providerId: provider.id }, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
 
       await transaction.providerAccount.updateMany({
         where: {
@@ -640,6 +644,10 @@ export class AdminProvidersService {
           status: 'Archived',
           reviewReason: reason,
         },
+      });
+      await transaction.accessKey.updateMany({
+        where: { pass: { providerId: provider.id }, revokedAt: null },
+        data: { revokedAt: new Date() },
       });
 
       const accounts = await transaction.providerAccount.updateMany({

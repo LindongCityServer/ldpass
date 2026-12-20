@@ -34,7 +34,7 @@ async function readLocalDevAdminLoginEnabled(): Promise<boolean> {
   }
 
   const configuredValue = process.env.LDPASS_LOCAL_DEV_ADMIN_LOGIN?.trim().toLowerCase();
-  if (configuredValue === '0' || configuredValue === 'false' || configuredValue === 'off') {
+  if (configuredValue !== '1' && configuredValue !== 'true' && configuredValue !== 'on') {
     return false;
   }
 

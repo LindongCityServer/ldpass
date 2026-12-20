@@ -2759,6 +2759,75 @@ input[type='radio']:disabled {
   padding-top: 4px;
 }
 
+/* QQ 互联要求直接使用官方「QQ登录」标识且不得改动，这里只负责居中与响应式缩放。 */
+.qq-login-section {
+  display: grid;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.qq-login-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.qq-login-divider::before,
+.qq-login-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.qq-login-button {
+  display: flex;
+  justify-content: center;
+}
+
+.qq-login-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--ldpass-control-height-secondary);
+  padding: 0 var(--ldpass-button-padding-x);
+  border: 1px solid var(--line);
+  border-radius: var(--ldpass-radius-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.qq-login-chip:hover {
+  background: var(--surface-muted);
+}
+
+.qq-login-chip:focus-visible {
+  outline: 2px solid var(--brand-dark);
+  outline-offset: 2px;
+}
+
+.qq-login-chip img {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+/* 首页访客区是左对齐的文案块，入口跟着左对齐，不再居中。 */
+.guest-qq-login {
+  max-width: 20rem;
+}
+
+.guest-qq-login .qq-login-button {
+  justify-content: flex-start;
+}
+
 .compact-actions {
   flex: 0 0 auto;
   flex-wrap: wrap;
@@ -3863,6 +3932,19 @@ input[type='radio']:disabled {
 .admin-list-section {
   display: grid;
   gap: 12px;
+}
+
+.admin-token-secret {
+  display: block;
+  overflow-x: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 
 .profile-change-diff {

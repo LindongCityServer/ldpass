@@ -77,6 +77,9 @@ export interface QqBotLinkView {
   username: string;
   scope: YctQqLinkScope;
   groupOpenId: string | null;
+  /** 服务器账号验证快照：机器人会签进短期上下文，避免雨城通必须再登录一次。 */
+  serverAccountName?: string | null;
+  serverAccountVerified?: boolean;
 }
 
 export interface QqLinkConsumeResult {
@@ -107,6 +110,8 @@ export interface QqLinkTokenInspectResult {
     scope: YctQqLinkScope;
     expiresAt: string;
     requiresGroupConfirmation: boolean;
+    /** 单聊一键绑定 token：登录后直接完成。群聊始终为 false，仍需回群 /确认。 */
+    autoConfirm: boolean;
   };
 }
 
@@ -245,6 +250,7 @@ export class QqLinksService {
       },
       select: {
         id: true,
+        qqOpenId: true,
         qqScope: true,
         groupOpenId: true,
       },
@@ -254,16 +260,20 @@ export class QqLinksService {
       throw new NotFoundException('QQ 绑定不存在或不属于当前账户。');
     }
 
-    const result = await this.prisma.yctQqLink.updateMany({
-      where: {
-        id: link.id,
-        ldpassUserId: user.id,
-        status: 'active',
-      },
-      data: {
-        status: 'revoked',
-        activeKey: null,
-      },
+    const result = await this.prisma.$transaction(async (tx) => {
+      await tx.qqBotQuickLinkRequest.updateMany({
+        where: {
+          qqOpenId: link.qqOpenId,
+          qqScope: link.qqScope,
+          groupOpenId: link.groupOpenId,
+          status: 'active',
+        },
+        data: { status: 'revoked' },
+      });
+      return tx.yctQqLink.updateMany({
+        where: { id: link.id, ldpassUserId: user.id, status: 'active' },
+        data: { status: 'revoked', activeKey: null },
+      });
     });
 
     if (result.count === 0) {
@@ -558,6 +568,9 @@ export class QqLinksService {
         user: {
           select: {
             username: true,
+            status: true,
+            serverAccountName: true,
+            serverAccountVerified: true,
           },
         },
       },
@@ -587,6 +600,9 @@ export class QqLinksService {
         username: link.user.username,
         scope: link.qqScope,
         groupOpenId: link.groupOpenId,
+        serverAccountName: link.user.serverAccountName,
+        // 只有 Active 账号才把服务器账号验证状态带进问一问，封禁/删除中的账号按未验证处理。
+        serverAccountVerified: link.user.status === 'Active' && link.user.serverAccountVerified,
       },
     };
   }
@@ -606,34 +622,31 @@ export class QqLinksService {
     }
 
     const identity = identityResult.identity;
-    const link = await this.prisma.yctQqLink.findUnique({
-      where: {
-        activeKey: createQqLinkActiveKey(identity.scope, identity.openId, identity.groupOpenId),
-      },
+    const link = await this.prisma.$transaction(async (tx) => {
+      await tx.qqBotQuickLinkRequest.updateMany({
+        where: {
+          qqOpenId: identity.openId,
+          qqScope: identity.scope,
+          groupOpenId: identity.groupOpenId,
+          status: 'active',
+        },
+        data: { status: 'revoked' },
+      });
+      const current = await tx.yctQqLink.findUnique({
+        where: {
+          activeKey: createQqLinkActiveKey(identity.scope, identity.openId, identity.groupOpenId),
+        },
+      });
+      if (current?.status === 'active' && current.qqScope === identity.scope) {
+        await tx.yctQqLink.update({
+          where: { id: current.id },
+          data: { status: 'revoked', activeKey: null },
+        });
+      }
+      return current;
     });
 
     if (!link || link.status !== 'active' || link.qqScope !== identity.scope) {
-      await this.publishUnlinkFailure(
-        'not_linked',
-        identity.scope,
-        identity.openId,
-        identity.groupOpenId ?? undefined,
-      );
-      return { ok: true };
-    }
-
-    const revoked = await this.prisma.yctQqLink.updateMany({
-      where: {
-        id: link.id,
-        status: 'active',
-      },
-      data: {
-        status: 'revoked',
-        activeKey: null,
-      },
-    });
-
-    if (revoked.count === 0) {
       await this.publishUnlinkFailure(
         'not_linked',
         identity.scope,
@@ -679,7 +692,10 @@ export class QqLinksService {
     }
 
     const origin = this.readPublicOrigin(request);
-    const token = createQqLinkToken();
+    // auto_ 前缀是服务端可验证的“一键绑定”标记；只改变 token 文本，不新增数据库字段。
+    // 只有单聊链接是私发的，才能登录即绑定；群聊链接在群里公开，必须保留发送者的 /确认 环节。
+    const autoConfirm = Boolean(dto.autoConfirm) && identity.scope === 'c2c';
+    const token = autoConfirm ? `auto_${createQqLinkToken()}` : createQqLinkToken();
     const tokenHash = hashQqLinkToken(token);
     const expiresAt = new Date(Date.now() + tokenTtlMs);
     const record = await this.prisma.yctQqLinkToken.create({
@@ -773,6 +789,7 @@ export class QqLinksService {
         scope: record.qqScope,
         expiresAt: record.expiresAt.toISOString(),
         requiresGroupConfirmation: record.qqScope === 'group',
+        autoConfirm: normalizedToken.startsWith('auto_'),
       },
     };
   }
@@ -1159,6 +1176,53 @@ export class QqLinksService {
     });
 
     return this.buildGroupClaimResult(record, user.id, now);
+  }
+
+  /**
+   * 绑定页切换账号前释放自己的认领，让另一个临东通账号可以重新打开同一链接。
+   * 只清除 claimedByUserId/claimedAt，不消费 token、不创建或解除绑定。
+   */
+  async releaseGroupClaim(user: AuthenticatedUser, token: string): Promise<{ ok: true }> {
+    const normalizedToken = normalizeQqLinkToken(token);
+    if (!normalizedToken) {
+      return { ok: true };
+    }
+
+    const tokenHash = hashQqLinkToken(normalizedToken);
+    const record = await this.prisma.yctQqLinkToken.findUnique({
+      where: {
+        tokenHash,
+      },
+      select: {
+        id: true,
+        qqScope: true,
+        status: true,
+        claimedByUserId: true,
+      },
+    });
+
+    if (
+      !record ||
+      record.qqScope !== 'group' ||
+      record.status !== 'active' ||
+      record.claimedByUserId !== user.id
+    ) {
+      return { ok: true };
+    }
+
+    await this.prisma.yctQqLinkToken.updateMany({
+      where: {
+        id: record.id,
+        status: 'active',
+        claimedByUserId: user.id,
+      },
+      data: {
+        claimedByUserId: null,
+        claimedAt: null,
+      },
+    });
+
+    return { ok: true };
   }
 
   /**

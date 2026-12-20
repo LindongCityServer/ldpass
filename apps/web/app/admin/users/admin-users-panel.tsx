@@ -62,6 +62,13 @@ interface UserAvatarChangeRequestsResponse {
   requests: UserAvatarChangeRequest[];
 }
 
+interface SessionResponse {
+  user: {
+    id: string;
+    role: string;
+  } | null;
+}
+
 interface GovernanceInput {
   reason: string;
   secondFactor: string;
@@ -83,6 +90,7 @@ type UserDialog =
   | { kind: 'detail'; user: AdminUser }
   | { kind: 'review'; user: AdminUser; action: ReviewAction }
   | { kind: 'reset-password'; user: AdminUser }
+  | { kind: 'role'; user: AdminUser; nextRole: 'admin' | 'user' }
   | { kind: 'governance'; user: AdminUser; action: GovernanceAction };
 
 const userStatusFilters: Array<{ value: UserStatusFilter; label: string }> = [
@@ -111,6 +119,7 @@ export function AdminUsersPanel() {
   const [governanceActionKey, setGovernanceActionKey] = useState<string | null>(null);
   const [avatarActionKey, setAvatarActionKey] = useState<string | null>(null);
   const [isExportingUsers, setIsExportingUsers] = useState(false);
+  const [viewer, setViewer] = useState<SessionResponse['user']>(null);
 
   const allUsers = useMemo(
     () => mergeUsers(pendingUsers, directoryUsers),
@@ -175,10 +184,17 @@ export function AdminUsersPanel() {
     void loadPendingUsers();
     void loadDirectoryUsers('');
     void loadAvatarChangeRequests();
+    void getJson<SessionResponse>('/api/auth/session')
+      .then((result) => setViewer(result.user))
+      .catch(() => setViewer(null));
   }, []);
 
   const refreshUsers = async () => {
-    await Promise.all([loadPendingUsers(), loadDirectoryUsers(keyword), loadAvatarChangeRequests()]);
+    await Promise.all([
+      loadPendingUsers(),
+      loadDirectoryUsers(keyword),
+      loadAvatarChangeRequests(),
+    ]);
   };
 
   const submitDirectorySearch = (event: FormEvent<HTMLFormElement>) => {
@@ -409,6 +425,47 @@ export function AdminUsersPanel() {
     }
   };
 
+  const changeUserRole = async (user: AdminUser, nextRole: 'admin' | 'user') => {
+    const input = governanceInputs[user.id] ?? { reason: '', secondFactor: '', newPassword: '' };
+    const reason = input.reason.trim();
+    const secondFactor = input.secondFactor.trim();
+    const actionLabel = nextRole === 'admin' ? '设为管理员' : '移除管理员';
+
+    if (!reason) {
+      setMessage(`请输入${actionLabel}原因。`);
+      return;
+    }
+
+    if (!/^\d{4,12}$/.test(secondFactor)) {
+      setMessage('管理员 PIN 需要是 4 到 12 位数字。');
+      return;
+    }
+
+    const actionKey = `${user.id}:role`;
+    setGovernanceActionKey(actionKey);
+    setMessage(null);
+
+    try {
+      await postJson(`/api/admin/users/${user.id}/role`, {
+        role: nextRole,
+        reason,
+        secondFactor,
+      });
+      clearGovernanceInput(user.id);
+      setActiveDialog(null);
+      setMessage(
+        nextRole === 'admin'
+          ? `已将 ${user.username} 设为管理员。`
+          : `已移除 ${user.username} 的管理员身份。`,
+      );
+      await refreshUsers();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : `${actionLabel}失败。`);
+    } finally {
+      setGovernanceActionKey(null);
+    }
+  };
+
   const clearGovernanceInput = (userId: string) => {
     setGovernanceInputs((currentInputs) => ({
       ...currentInputs,
@@ -543,9 +600,7 @@ export function AdminUsersPanel() {
                     <span className="material-symbols-rounded" aria-hidden="true">
                       check
                     </span>
-                    <span>
-                      {avatarActionKey === `${request.id}:approve` ? '通过中' : '通过'}
-                    </span>
+                    <span>{avatarActionKey === `${request.id}:approve` ? '通过中' : '通过'}</span>
                   </button>
                 </div>
               </article>
@@ -583,7 +638,7 @@ export function AdminUsersPanel() {
                     </h2>
                     <p>{user.email}</p>
                     <p>
-                      ID：{formatShortId(user.id)} · 角色：{user.role}
+                      ID：{formatShortId(user.id)} · 角色：{formatUserRole(user.role)}
                       {user.serverAccountName ? ` · 服务器 ID：${user.serverAccountName}` : ''}
                     </p>
                   </div>
@@ -596,6 +651,25 @@ export function AdminUsersPanel() {
                   >
                     详情
                   </button>
+                  {viewer?.role === 'super_admin' &&
+                  viewer.id !== user.id &&
+                  user.status === 'Active' &&
+                  (user.role === 'user' || user.role === 'admin') ? (
+                    <button
+                      className="secondary-action"
+                      type="button"
+                      onClick={() => {
+                        updateGovernanceInput(user.id, {});
+                        setActiveDialog({
+                          kind: 'role',
+                          user,
+                          nextRole: user.role === 'user' ? 'admin' : 'user',
+                        });
+                      }}
+                    >
+                      {user.role === 'user' ? '设为管理员' : '移除管理员'}
+                    </button>
+                  ) : null}
                   {user.customAvatarUrl && user.status !== 'Deleted' ? (
                     <button
                       className="secondary-action"
@@ -699,6 +773,11 @@ export function AdminUsersPanel() {
                 void resetUserPassword(activeDialog.user);
               }
             }}
+            onRoleSubmit={() => {
+              if (activeDialog.kind === 'role') {
+                void changeUserRole(activeDialog.user, activeDialog.nextRole);
+              }
+            }}
             onGovernanceSubmit={() => {
               if (activeDialog.kind === 'governance') {
                 void changeUserGovernance(activeDialog.user, activeDialog.action);
@@ -756,6 +835,7 @@ interface AdminUserDialogProps {
   onReviewReasonChange: (reason: string) => void;
   onReviewSubmit: () => void;
   onPasswordSubmit: () => void;
+  onRoleSubmit: () => void;
   onGovernanceSubmit: () => void;
 }
 
@@ -769,6 +849,7 @@ function AdminUserDialog({
   onReviewReasonChange,
   onReviewSubmit,
   onPasswordSubmit,
+  onRoleSubmit,
   onGovernanceSubmit,
 }: AdminUserDialogProps) {
   const title = readDialogTitle(dialog);
@@ -877,6 +958,57 @@ function AdminUserDialog({
           </form>
         ) : null}
 
+        {dialog.kind === 'role' ? (
+          <form
+            className="admin-dialog-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onRoleSubmit();
+            }}
+          >
+            <UserDetail user={dialog.user} compact />
+            <p className="empty-note">
+              {dialog.nextRole === 'admin'
+                ? '设为管理员后，该用户可以使用管理员后台，并可通过管理员 Token 调用后台接口。'
+                : '移除管理员后，该用户将立即失去管理员后台和已有管理员 Token 的访问权限。'}
+            </p>
+            <label>
+              <span>原因</span>
+              <textarea
+                value={governanceInput.reason}
+                onChange={(event) => onGovernanceInputChange({ reason: event.target.value })}
+                rows={4}
+              />
+            </label>
+            <label>
+              <span>管理员 PIN</span>
+              <input
+                type="password"
+                inputMode="numeric"
+                pattern="[0-9]{4,12}"
+                value={governanceInput.secondFactor}
+                onChange={(event) => onGovernanceInputChange({ secondFactor: event.target.value })}
+              />
+            </label>
+            <div className="admin-dialog-actions">
+              <button className="secondary-action" type="button" onClick={onClose}>
+                取消
+              </button>
+              <button
+                className={dialog.nextRole === 'user' ? 'danger-action' : 'primary-action'}
+                type="submit"
+                disabled={governanceActionKey === `${dialog.user.id}:role`}
+              >
+                {governanceActionKey === `${dialog.user.id}:role`
+                  ? '处理中'
+                  : dialog.nextRole === 'admin'
+                    ? '设为管理员'
+                    : '移除管理员'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
         {dialog.kind === 'governance' ? (
           <form
             className="admin-dialog-form"
@@ -931,7 +1063,7 @@ function UserDetail({ user, compact = false }: { user: AdminUser; compact?: bool
     ['服务器验证', user.serverAccountVerified ? '已验证' : '未验证'],
     ['当前头像', user.customAvatarUrl ?? '默认头像'],
     ['状态', formatUserStatus(user.status)],
-    ['角色', user.role],
+    ['角色', formatUserRole(user.role)],
     ['PIN', user.hasPin ? '已设置' : '未设置'],
     ['注册 IP', user.registrationIp ?? '未知'],
     ['IP 属地', formatIpRegion(user.registrationIpRegion)],
@@ -988,6 +1120,9 @@ function readDialogTitle(dialog: UserDialog): string {
   if (dialog.kind === 'reset-password') {
     return '重置密码';
   }
+  if (dialog.kind === 'role') {
+    return dialog.nextRole === 'admin' ? '设为管理员' : '移除管理员';
+  }
   return formatGovernanceAction(dialog.action);
 }
 
@@ -1015,6 +1150,16 @@ function formatGovernanceAction(action: GovernanceAction): string {
   };
 
   return labels[action];
+}
+
+function formatUserRole(role: string): string {
+  const labels: Record<string, string> = {
+    user: '普通用户',
+    admin: '管理员',
+    super_admin: '超级管理员',
+  };
+
+  return labels[role] ?? role;
 }
 
 function formatUserStatus(status: string): string {

@@ -9,6 +9,7 @@ import {
   RejectUserDto,
   ResetUserPasswordDto,
   RevertUserAvatarDto,
+  UpdateUserRoleDto,
 } from './dto.js';
 
 @Controller('admin/users')
@@ -45,7 +46,10 @@ export class AdminUsersController {
   }
 
   @Post('avatar-requests/:requestId/approve')
-  async approveAvatarChangeRequest(@Param('requestId') requestId: string, @Req() request: ApiRequestLike) {
+  async approveAvatarChangeRequest(
+    @Param('requestId') requestId: string,
+    @Req() request: ApiRequestLike,
+  ) {
     const admin = await this.sessionAuth.requireAdmin(request);
     return this.adminUsersService.approveAvatarChangeRequest(requestId, admin);
   }
@@ -67,38 +71,72 @@ export class AdminUsersController {
   }
 
   @Post(':userId/reject')
-  async rejectUser(@Param('userId') userId: string, @Body() dto: RejectUserDto, @Req() request: ApiRequestLike) {
+  async rejectUser(
+    @Param('userId') userId: string,
+    @Body() dto: RejectUserDto,
+    @Req() request: ApiRequestLike,
+  ) {
     const admin = await this.sessionAuth.requireAdmin(request);
     return this.adminUsersService.rejectUser(userId, dto.reason, admin);
   }
 
   @Post(':userId/suspend')
-  async suspendUser(@Param('userId') userId: string, @Body() dto: AdminUserSensitiveActionDto, @Req() request: ApiRequestLike) {
+  async suspendUser(
+    @Param('userId') userId: string,
+    @Body() dto: AdminUserSensitiveActionDto,
+    @Req() request: ApiRequestLike,
+  ) {
     const admin = await this.sessionAuth.requireAdmin(request);
     return this.adminUsersService.suspendUser(userId, dto, admin);
   }
 
   @Post(':userId/unsuspend')
-  async unsuspendUser(@Param('userId') userId: string, @Body() dto: AdminUserSensitiveActionDto, @Req() request: ApiRequestLike) {
+  async unsuspendUser(
+    @Param('userId') userId: string,
+    @Body() dto: AdminUserSensitiveActionDto,
+    @Req() request: ApiRequestLike,
+  ) {
     const admin = await this.sessionAuth.requireAdmin(request);
     return this.adminUsersService.unsuspendUser(userId, dto, admin);
   }
 
   @Post(':userId/password/reset')
-  async resetUserPassword(@Param('userId') userId: string, @Body() dto: ResetUserPasswordDto, @Req() request: ApiRequestLike) {
+  async resetUserPassword(
+    @Param('userId') userId: string,
+    @Body() dto: ResetUserPasswordDto,
+    @Req() request: ApiRequestLike,
+  ) {
     const admin = await this.sessionAuth.requireAdmin(request);
     return this.adminUsersService.resetUserPassword(userId, dto, admin);
   }
 
   @Post(':userId/avatar/revert')
-  async revertUserAvatar(@Param('userId') userId: string, @Body() dto: RevertUserAvatarDto, @Req() request: ApiRequestLike) {
+  async revertUserAvatar(
+    @Param('userId') userId: string,
+    @Body() dto: RevertUserAvatarDto,
+    @Req() request: ApiRequestLike,
+  ) {
     const admin = await this.sessionAuth.requireAdmin(request);
     return this.adminUsersService.revertUserAvatar(userId, dto.reason, admin);
   }
 
   @Post(':userId/delete')
-  async deleteUser(@Param('userId') userId: string, @Body() dto: AdminUserSensitiveActionDto, @Req() request: ApiRequestLike) {
+  async deleteUser(
+    @Param('userId') userId: string,
+    @Body() dto: AdminUserSensitiveActionDto,
+    @Req() request: ApiRequestLike,
+  ) {
     const admin = await this.sessionAuth.requireAdmin(request);
     return this.adminUsersService.deleteUser(userId, dto, admin);
+  }
+
+  @Post(':userId/role')
+  async updateUserRole(
+    @Param('userId') userId: string,
+    @Body() dto: UpdateUserRoleDto,
+    @Req() request: ApiRequestLike,
+  ) {
+    const admin = await this.sessionAuth.requireSuperAdmin(request);
+    return this.adminUsersService.updateUserRole(userId, dto, admin);
   }
 }

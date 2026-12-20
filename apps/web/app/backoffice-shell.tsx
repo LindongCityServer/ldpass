@@ -10,6 +10,8 @@ import { TopbarMaterialLayers } from './topbar-material-layers';
 const adminNavItems = [
   { href: '/admin', label: '概览', icon: 'space_dashboard' },
   { href: '/admin/users', label: '用户', icon: 'group' },
+  { href: '/admin/api-tokens', label: '管理员 Token', icon: 'key' },
+  { href: '/admin/qq-bindings', label: 'QQ 绑定', icon: 'link' },
   { href: '/admin/providers', label: '发卡方', icon: 'storefront' },
   { href: '/admin/pass-templates', label: '卡面模板', icon: 'approval' },
   { href: '/admin/card-template-variants', label: '模板变体', icon: 'dashboard_customize' },
@@ -36,10 +38,10 @@ const providerNavItems = [
 ];
 
 const adminNavGroups = [
-  { label: '身份', items: adminNavItems.slice(1, 3) },
-  { label: '卡券', items: adminNavItems.slice(3, 8) },
-  { label: '治理', items: adminNavItems.slice(8, 10) },
-  { label: '平台', items: adminNavItems.slice(10) },
+  { label: '身份', items: adminNavItems.slice(1, 4) },
+  { label: '卡券', items: adminNavItems.slice(4, 10) },
+  { label: '治理', items: adminNavItems.slice(10, 12) },
+  { label: '平台', items: adminNavItems.slice(12) },
 ];
 
 const providerNavGroups = [

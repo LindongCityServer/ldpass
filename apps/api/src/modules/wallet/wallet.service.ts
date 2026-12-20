@@ -276,6 +276,9 @@ export class WalletService {
       throw new NotFoundException('卡券不存在或已归档。');
     }
 
+    if (pass.template.benefitType === 'access' && (!addToken.recipientUserId || pass.status !== 'Issued' || (pass.expiresAt && pass.expiresAt <= new Date()))) {
+      throw new BadRequestException('通行证未指定领取人或已失效。');
+    }
     if (pass.userId) {
       throw new BadRequestException('该卡券已经被领取。');
     }
@@ -324,8 +327,9 @@ export class WalletService {
     }
 
     if (addToken.expiresAt <= new Date()) {
-      await this.prisma.addPassToken.update({
+      await this.prisma.addPassToken.updateMany({
         where: {
+          status: 'Active',
           id: addToken.id,
         },
         data: {
@@ -358,11 +362,24 @@ export class WalletService {
       throw new NotFoundException('卡券不存在。');
     }
 
-    if (pass.userId && pass.userId !== user.id) {
-      throw new BadRequestException('该卡券已经被其他用户领取。');
+    const isAccess = pass.template.benefitType === 'access';
+    if (pass.userId || pass.status !== 'Issued' || pass.archivedAt || pass.providerId !== addToken.providerId || pass.templateId !== addToken.templateId) {
+      throw new BadRequestException('卡券与领取码不匹配或不可领取。');
     }
-
+    if ((isAccess || addToken.recipientUserId !== null) && addToken.recipientUserId !== user.id) {
+      throw new BadRequestException('领取码与指定领取人不匹配。');
+    }
+    const rules = pass.templateVersion.rules;
+    const requireVerified = addToken.requireServerVerifiedUser ||
+      (rules && typeof rules === 'object' && !Array.isArray(rules) && rules.requireServerVerifiedUser === true);
     const claimedPass = await this.prisma.$transaction(async (tx) => {
+      if (isAccess || addToken.recipientUserId) {
+        const recipient = await tx.user.findFirst({
+          where: { id: user.id, status: 'Active', ...(requireVerified ? { serverAccountVerified: true } : {}) },
+          select: { id: true },
+        });
+        if (!recipient) throw new BadRequestException('领取人账号不可用或未完成服务器账号验证。');
+      }
       const currentMaxSortOrder = await tx.pass.aggregate({
         where: {
           userId: user.id,
@@ -373,9 +390,14 @@ export class WalletService {
         },
       });
 
-      await tx.addPassToken.update({
+      const now = new Date();
+      const claimedToken = await tx.addPassToken.updateMany({
         where: {
           id: addToken.id,
+          status: 'Active',
+          passId: pass.id, templateId: pass.templateId, providerId: pass.providerId,
+          recipientUserId: addToken.recipientUserId, requireServerVerifiedUser: addToken.requireServerVerifiedUser,
+          claimedAt: null, claimedByUserId: null, expiresAt: { gt: now },
         },
         data: {
           status: 'Claimed',
@@ -383,10 +405,18 @@ export class WalletService {
           claimedAt: new Date(),
         },
       });
+      if (claimedToken.count !== 1) throw new BadRequestException('领取码已被使用或与指定领取人不匹配。');
 
-      return tx.pass.update({
+      const activated = await tx.pass.updateMany({
         where: {
-          id: pass.id,
+          id: pass.id, userId: null, archivedAt: null, status: 'Issued',
+          templateVersionId: pass.templateVersionId, templateId: pass.templateId, providerId: pass.providerId,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+          ...(isAccess ? {
+            provider: { status: 'Active' as const },
+            template: { category: 'identity_key' as const, benefitType: 'access' as const, status: 'Active' as const },
+            templateVersion: { status: 'Approved' as const, templateId: pass.templateId },
+          } : {}),
         },
         data: {
           userId: user.id,
@@ -394,6 +424,10 @@ export class WalletService {
           addedAt: new Date(),
           sortOrder: (currentMaxSortOrder._max.sortOrder ?? -1) + 1,
         },
+      });
+      if (activated.count !== 1) throw new BadRequestException('卡券已过期或无法领取。');
+      return tx.pass.findUniqueOrThrow({
+        where: { id: pass.id },
         include: {
           provider: true,
           template: true,
@@ -518,19 +552,24 @@ export class WalletService {
       throw new NotFoundException('卡券不存在、已归档或不属于当前用户。');
     }
 
-    const archivedPass = await this.prisma.pass.update({
-      where: {
-        id: pass.id,
-      },
-      data: {
-        status: 'Archived',
-        archivedAt: new Date(),
-      },
-      select: {
-        id: true,
-        status: true,
-        archivedAt: true,
-      },
+    const now = new Date();
+    const archivedPass = await this.prisma.$transaction(async (tx) => {
+      const archivedPass = await tx.pass.update({
+        where: {
+          id: pass.id, userId: user.id, archivedAt: null,
+        },
+        data: {
+          status: 'Archived',
+          archivedAt: new Date(),
+        },
+        select: {
+          id: true,
+          status: true,
+          archivedAt: true,
+        },
+      });
+      await tx.accessKey.updateMany({ where: { passId: pass.id, revokedAt: null }, data: { revokedAt: now } });
+      return archivedPass;
     });
 
     await this.eventBus.publish({
@@ -1220,6 +1259,9 @@ export class WalletService {
         throw new NotFoundException('来源卡券不存在、已归档或不属于当前用户。');
       }
 
+      if (targetPass.template.benefitType === 'access' || sourcePass.template.benefitType === 'access') {
+        throw new BadRequestException('通行证不能作为充值来源或目标。');
+      }
       if (targetPass.status !== 'Active' || sourcePass.status !== 'Active') {
         throw new BadRequestException('只有正常可用的卡券可以进行额度补充。');
       }
@@ -1458,7 +1500,7 @@ export class WalletService {
       throw new BadRequestException('只有正常可用的卡券可以转赠。');
     }
 
-    if (!readTransferableRule(pass.templateVersion.rules)) {
+    if (pass.template.benefitType === 'access' || !readTransferableRule(pass.templateVersion.rules)) {
       throw new BadRequestException('该卡券发行方未开放转赠。');
     }
 
@@ -1573,7 +1615,7 @@ export class WalletService {
       throw new BadRequestException('转赠请求已过期。');
     }
 
-    if (transfer.pass.userId !== transfer.fromUserId || transfer.pass.archivedAt) {
+    if (transfer.pass.template.benefitType === 'access' || transfer.pass.userId !== transfer.fromUserId || transfer.pass.archivedAt) {
       throw new BadRequestException('卡券当前状态已变化，不能接收该转赠。');
     }
 
@@ -1895,6 +1937,10 @@ export class WalletService {
     },
     value: string,
   ): void {
+    if (targetPass.template.benefitType === 'access' || sourcePass.template.benefitType === 'access') {
+      throw new BadRequestException('access 证件不能充值或作为充值来源。');
+    }
+
     if (targetPass.status !== 'Active' || sourcePass.status !== 'Active') {
       throw new BadRequestException('只有正常可用的卡券可以进行额度补充。');
     }

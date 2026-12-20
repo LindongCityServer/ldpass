@@ -17,7 +17,7 @@ interface AdminPass {
   displayName: string;
   title: string;
   category: string;
-  benefitType: 'amount' | 'points' | 'times';
+  benefitType: 'amount' | 'points' | 'times' | 'access';
   status: string;
   publicNumber: string | null;
   maskedNumber: string | null;
@@ -195,6 +195,7 @@ export function AdminPassesPanel() {
   };
 
   const openPassDialog = (pass: AdminPass, kind: PassDialogKind) => {
+    if (pass.benefitType === 'access' && kind !== 'detail' && kind !== 'freeze') return;
     setSelectedPassId(pass.id);
     setActivePassDialog(kind);
     if (kind === 'adjust') {
@@ -810,10 +811,14 @@ export function AdminPassesPanel() {
                     · 编号：
                     {pass.maskedNumber ?? pass.publicNumber ?? '未设置'}
                   </p>
-                  <p>
-                    当前值：{formatBenefitValue(pass.balanceValue, pass.benefitType)} · 冻结值：
-                    {formatBenefitValue(pass.frozenValue, pass.benefitType)}
-                  </p>
+                  {pass.benefitType !== 'access' ? (
+                    <>
+                      <p>
+                        当前值：{formatBenefitValue(pass.balanceValue, pass.benefitType)} · 冻结值：
+                        {formatBenefitValue(pass.frozenValue, pass.benefitType)}
+                      </p>
+                    </>
+                  ) : <p>访问资格（非消耗型）</p>}
                 </div>
                 <div className="admin-list-actions">
                   <button
@@ -823,13 +828,17 @@ export function AdminPassesPanel() {
                   >
                     详情
                   </button>
-                  <button
-                    className="secondary-action"
-                    type="button"
-                    onClick={() => openPassDialog(pass, 'adjust')}
-                  >
-                    调整余额
-                  </button>
+                  {pass.benefitType !== 'access' ? (
+                    <>
+                      <button
+                        className="secondary-action"
+                        type="button"
+                        onClick={() => openPassDialog(pass, 'adjust')}
+                      >
+                        调整余额
+                      </button>
+                    </>
+                  ) : null}
                   <button
                     className="secondary-action"
                     type="button"
@@ -838,13 +847,17 @@ export function AdminPassesPanel() {
                   >
                     {pass.status === 'Frozen' ? '解冻' : '冻结'}
                   </button>
-                  <button
-                    className="secondary-action danger-action"
-                    type="button"
-                    onClick={() => openPassDialog(pass, 'topUpReversal')}
-                  >
-                    冲正
-                  </button>
+                  {pass.benefitType !== 'access' ? (
+                    <>
+                      <button
+                        className="secondary-action danger-action"
+                        type="button"
+                        onClick={() => openPassDialog(pass, 'topUpReversal')}
+                      >
+                        冲正
+                      </button>
+                    </>
+                  ) : null}
                 </div>
               </article>
             ))}
@@ -884,18 +897,22 @@ function PassDetail({ pass }: { pass: AdminPass }) {
         <dt>状态</dt>
         <dd>{formatPassStatus(pass.status)}</dd>
       </div>
-      <div>
-        <dt>当前值</dt>
-        <dd>{formatBenefitValue(pass.balanceValue, pass.benefitType)}</dd>
-      </div>
-      <div>
-        <dt>冻结值</dt>
-        <dd>{formatBenefitValue(pass.frozenValue, pass.benefitType)}</dd>
-      </div>
-      <div>
-        <dt>透支额度</dt>
-        <dd>{formatBenefitValue(pass.overdraftLimit, pass.benefitType)}</dd>
-      </div>
+      {pass.benefitType !== 'access' ? (
+        <>
+          <div>
+            <dt>当前值</dt>
+            <dd>{formatBenefitValue(pass.balanceValue, pass.benefitType)}</dd>
+          </div>
+          <div>
+            <dt>冻结值</dt>
+            <dd>{formatBenefitValue(pass.frozenValue, pass.benefitType)}</dd>
+          </div>
+          <div>
+            <dt>透支额度</dt>
+            <dd>{formatBenefitValue(pass.overdraftLimit, pass.benefitType)}</dd>
+          </div>
+        </>
+      ) : <div><dt>权益类型</dt><dd>访问资格（非消耗型）</dd></div>}
       <div>
         <dt>最近更新</dt>
         <dd>{formatDate(pass.updatedAt)}</dd>

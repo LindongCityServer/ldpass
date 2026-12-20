@@ -4,8 +4,8 @@ export class CreatePassTemplateDto {
   @IsIn(['account', 'identity_key', 'ticket'])
   category!: 'account' | 'identity_key' | 'ticket';
 
-  @IsIn(['amount', 'points', 'times'])
-  benefitType!: 'amount' | 'points' | 'times';
+  @IsIn(['amount', 'points', 'times', 'access'])
+  benefitType!: 'amount' | 'points' | 'times' | 'access';
 
   @IsString()
   @MinLength(2)

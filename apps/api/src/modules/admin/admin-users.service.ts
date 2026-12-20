@@ -1,4 +1,10 @@
-import { BadRequestException, Inject, Injectable, NotFoundException, UnauthorizedException } from '../../framework.js';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '../../framework.js';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@ldpass/database';
 import type { EventBus } from '@ldpass/event-bus';
@@ -13,9 +19,15 @@ import {
 import {
   anonymizeUserAuditLogs,
   createDeletedUserIdentity,
+  releaseExternalIdentities,
 } from '../../shared/auth/user-anonymization.js';
 import { PrismaService } from '../../shared/database/prisma.service.js';
-import type { AdminUserSensitiveActionDto, AdminUsersQueryDto, ResetUserPasswordDto } from './dto.js';
+import type {
+  AdminUserSensitiveActionDto,
+  AdminUsersQueryDto,
+  ResetUserPasswordDto,
+  UpdateUserRoleDto,
+} from './dto.js';
 
 @Injectable()
 export class AdminUsersService {
@@ -505,6 +517,7 @@ export class AdminUsersService {
     await this.verifyAdminPin(admin, dto.secondFactor, randomUUID(), now);
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.accessKey.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
       const nextUser = await tx.user.update({
         where: {
           id: userId,
@@ -595,6 +608,88 @@ export class AdminUsersService {
     };
   }
 
+  /**
+   * 超级管理员指定/移除其他用户的管理员身份。
+   *
+   * 仅支持在普通用户（user）与管理员（admin）之间调整；super_admin 由
+   * seed:super-admin 初始化脚本维护，不能通过用户目录授予或降级。
+   * 角色立即生效，现有会话在下次请求时会重新读取数据库中的角色。
+   */
+  async updateUserRole(userId: string, dto: UpdateUserRoleDto, admin: AuthenticatedUser) {
+    if (dto.role === 'super_admin') {
+      throw new BadRequestException(
+        '超级管理员角色由 seed:super-admin 初始化脚本维护，后台仅支持在普通用户和管理员之间调整。',
+      );
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: {
+        id: userId,
+      },
+    });
+
+    if (!user) {
+      throw new NotFoundException('用户不存在。');
+    }
+
+    if (user.id === admin.id) {
+      throw new BadRequestException('不能修改当前登录管理员自己的角色。');
+    }
+
+    if (user.role === 'super_admin') {
+      throw new BadRequestException('超级管理员账号不能通过用户目录调整角色。');
+    }
+
+    if (user.status === 'Deleted') {
+      throw new BadRequestException('已删除用户不能设置角色。');
+    }
+
+    if (user.status !== 'Active') {
+      throw new BadRequestException('只有可用（Active）状态的用户才能设置管理员角色。');
+    }
+
+    if (user.role === dto.role) {
+      throw new BadRequestException(
+        dto.role === 'admin' ? '该用户已经是管理员。' : '该用户已经是普通用户。',
+      );
+    }
+
+    const reason = dto.reason.trim();
+    if (!reason) {
+      throw new BadRequestException('请输入角色调整原因。');
+    }
+    const now = new Date();
+    await this.verifyAdminPin(admin, dto.secondFactor, randomUUID(), now);
+
+    const updated = await this.prisma.user.update({
+      where: {
+        id: userId,
+      },
+      data: {
+        role: dto.role,
+      },
+    });
+
+    await this.eventBus.publish({
+      type: 'UserRoleChanged',
+      eventId: randomUUID(),
+      occurredAt: now.toISOString(),
+      actorType: 'admin',
+      actorId: admin.id,
+      payload: {
+        userId,
+        previousRole: user.role,
+        role: dto.role,
+        changedBy: admin.id,
+        reason,
+      },
+    });
+
+    return {
+      user: this.toPublicUser(updated),
+    };
+  }
+
   async deleteUser(userId: string, dto: AdminUserSensitiveActionDto, admin: AuthenticatedUser) {
     const user = await this.readGovernableUser(userId, admin);
 
@@ -608,6 +703,7 @@ export class AdminUsersService {
     const deletedIdentity = createDeletedUserIdentity(userId);
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      await tx.accessKey.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
       const nextUser = await tx.user.update({
         where: {
           id: userId,
@@ -657,6 +753,8 @@ export class AdminUsersService {
           revokedAt: now,
         },
       });
+
+      await releaseExternalIdentities(tx, userId);
 
       await anonymizeUserAuditLogs(tx, user, deletedIdentity);
 
@@ -792,7 +890,12 @@ export class AdminUsersService {
     return request;
   }
 
-  private async verifyAdminPin(admin: AuthenticatedUser, pin: string, challengeId: string, verifiedAt: Date): Promise<void> {
+  private async verifyAdminPin(
+    admin: AuthenticatedUser,
+    pin: string,
+    challengeId: string,
+    verifiedAt: Date,
+  ): Promise<void> {
     const adminUser = await this.prisma.user.findUnique({
       where: {
         id: admin.id,
@@ -949,7 +1052,11 @@ export class AdminUsersService {
   }): string | null {
     return (
       user.avatarUrl ??
-      this.buildMinecraftAvatarUrl(user.serverAccountName, user.serverAccountVerified, 'minotar-helm')
+      this.buildMinecraftAvatarUrl(
+        user.serverAccountName,
+        user.serverAccountVerified,
+        'minotar-helm',
+      )
     );
   }
 
@@ -957,7 +1064,11 @@ export class AdminUsersService {
     serverAccountName?: string | null;
     serverAccountVerified: boolean;
   }): string | null {
-    return this.buildMinecraftAvatarUrl(user.serverAccountName, user.serverAccountVerified, 'minotar-avatar');
+    return this.buildMinecraftAvatarUrl(
+      user.serverAccountName,
+      user.serverAccountVerified,
+      'minotar-avatar',
+    );
   }
 
   private buildMinecraftAvatarUrl(

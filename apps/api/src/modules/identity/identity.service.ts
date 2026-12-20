@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -36,14 +37,19 @@ import {
   resetLoginThrottle,
   resetPinThrottle,
 } from '../../shared/auth/auth-throttle.js';
+import { createPasswordlessHash, isPasswordlessHash } from '../../shared/auth/password-state.js';
+import { AdminApiTokenService } from '../../shared/auth/admin-api-token.service.js';
+import { verifyRemoteAdminToken } from '../../shared/auth/local-admin-token.js';
 import {
   anonymizeUserAuditLogs,
   createDeletedUserIdentity,
+  releaseExternalIdentities,
 } from '../../shared/auth/user-anonymization.js';
 import type {
   AccountVerificationContextDto,
   AccountVerificationPinDto,
   AdminLoginDto,
+  AdminTokenLoginDto,
   LoginDto,
   RegisterReviewDto,
   RegisterServerStartDto,
@@ -76,6 +82,8 @@ export interface PublicUser {
   avatarUrl: string | null;
   avatarFallbackUrl: string | null;
   expirationReminderDays: number;
+  /** 是否设置过密码；QQ 一键开通的账户为 false。 */
+  hasPassword: boolean;
 }
 
 interface ServerVerificationStartResult {
@@ -243,6 +251,7 @@ export class IdentityService {
     private readonly bdslmClient: BdslmClientService,
     private readonly ipRegionService: IpRegionService,
     @Inject(EVENT_BUS) private readonly eventBus: EventBus,
+    private readonly adminApiTokens: AdminApiTokenService,
   ) {}
 
   async registerForAdminReview(
@@ -598,6 +607,7 @@ export class IdentityService {
             avatarUrl: activeUser.avatarUrl,
             avatarFallbackUrl: activeUser.avatarFallbackUrl,
             expirationReminderDays: activeUser.expirationReminderDays,
+            hasPassword: activeUser.hasPassword,
           }
         : null,
     };
@@ -822,11 +832,180 @@ export class IdentityService {
     return this.toPublicUser(adminUser);
   }
 
+  /**
+   * 本机开发「管理员 Token 登录」。
+   *
+   * 先查本地 Token 仓储；未命中时调用生产端 `GET /api/admin/api-tokens`
+   * 做只读校验并读取 Token Owner 身份。生产端管理员在本地没有账号时，
+   * 会创建一个无密码的本机联调镜像账号（优先沿用同 ID / 同用户名的本地账号）。
+   * 仅在 development + 本机管理员登录开关下由控制器放行。
+   */
+  async loginWithLocalAdminToken(
+    dto: AdminTokenLoginDto,
+    request: ApiRequestLike,
+  ): Promise<{ user: PublicUser }> {
+    const token = dto.token.trim();
+    if (!token) {
+      throw new BadRequestException('请输入管理员 Token。');
+    }
+
+    const localRecord = await this.adminApiTokens.findTokenRecord(token);
+
+    if (localRecord) {
+      if (localRecord.revokedAt) {
+        throw new UnauthorizedException('管理员 Token 无效、已过期或已撤销。');
+      }
+      if (localRecord.expiresAt && localRecord.expiresAt.getTime() <= Date.now()) {
+        throw new UnauthorizedException('管理员 Token 无效、已过期或已撤销。');
+      }
+
+      const localUser = await this.prisma.user.findUnique({
+        where: {
+          id: localRecord.ownerUserId,
+        },
+      });
+      if (!localUser || !this.isActiveAdminUser(localUser)) {
+        throw new ForbiddenException('该 Token 的所有者当前不是有效管理员。');
+      }
+
+      await this.adminApiTokens.touchToken(localRecord);
+      return this.completeLocalAdminTokenLogin(localUser);
+    }
+
+    const baseUrl =
+      process.env.LDPASS_LOCAL_ADMIN_TOKEN_VERIFY_BASE_URL?.trim() ||
+      'https://ldpass.shangxiaoguan.top';
+    const configuredTimeout = Number.parseInt(
+      process.env.LDPASS_LOCAL_ADMIN_TOKEN_VERIFY_TIMEOUT_MS ?? '',
+      10,
+    );
+    const timeoutMs =
+      Number.isFinite(configuredTimeout) && configuredTimeout > 0 ? configuredTimeout : 8000;
+    const verified = await verifyRemoteAdminToken({ token, baseUrl, timeoutMs });
+
+    if (!verified.ok) {
+      if (verified.reason === 'invalid') {
+        throw new UnauthorizedException('管理员 Token 无效、已过期或已撤销。');
+      }
+      if (verified.reason === 'forbidden') {
+        throw new ForbiddenException('该 Token 的所有者当前不是有效管理员。');
+      }
+      if (verified.reason === 'not_personal') {
+        throw new BadRequestException('全局引导 Token 没有创建者账号，请使用个人管理员 Token。');
+      }
+      throw new ServiceUnavailableException(
+        '无法连接生产环境验证管理员 Token，请检查网络或验证地址配置。',
+      );
+    }
+
+    const remoteUser = await this.resolveLocalUserForRemoteAdminToken(verified.viewer);
+    return this.completeLocalAdminTokenLogin(remoteUser);
+  }
+
+  private async completeLocalAdminTokenLogin(user: {
+    id: string;
+    username: string;
+    email: string;
+    role: string;
+    status: string;
+    reviewInfo: string | null;
+    reviewRejectedReason: string | null;
+    serverAccountName: string | null;
+    serverAccountVerified: boolean;
+    avatarUrl: string | null;
+    expirationReminderDays: number;
+    passwordHash: string;
+  }): Promise<{ user: PublicUser }> {
+    await this.eventBus.publish({
+      type: 'UserLoggedIn',
+      eventId: randomUUID(),
+      occurredAt: new Date().toISOString(),
+      actorType: 'admin',
+      actorId: user.id,
+      payload: {
+        userId: user.id,
+      },
+    });
+
+    return {
+      user: this.toPublicUser(user),
+    };
+  }
+
+  private async resolveLocalUserForRemoteAdminToken(viewer: {
+    userId: string;
+    username: string;
+    email?: string;
+    role: 'admin' | 'super_admin';
+    serverAccountName?: string;
+    serverAccountVerified?: boolean;
+  }) {
+    const userById = await this.prisma.user.findUnique({
+      where: {
+        id: viewer.userId,
+      },
+    });
+    if (userById) {
+      if (!this.isActiveAdminUser(userById)) {
+        throw new ForbiddenException('生产端管理员 Token 对应的本地账号当前不是有效管理员。');
+      }
+      return userById;
+    }
+
+    const username = viewer.username.trim();
+    if (!username) {
+      throw new UnauthorizedException('管理员 Token 没有可用的创建者用户名。');
+    }
+
+    const userByName = await this.prisma.user.findUnique({
+      where: {
+        username,
+      },
+    });
+    if (userByName) {
+      if (!this.isActiveAdminUser(userByName)) {
+        throw new ForbiddenException('生产端管理员 Token 对应的本地同名账号当前不是有效管理员。');
+      }
+      return userByName;
+    }
+
+    const email = viewer.email?.trim().toLowerCase() || `${viewer.userId}@local.invalid`;
+    const emailConflict = await this.prisma.user.findUnique({
+      where: {
+        email,
+      },
+      select: {
+        id: true,
+      },
+    });
+    if (emailConflict) {
+      throw new ConflictException('生产端管理员身份与本地已有账号冲突，无法自动建立本机联调账号。');
+    }
+
+    return this.prisma.user.create({
+      data: {
+        id: viewer.userId,
+        username,
+        email,
+        passwordHash: createPasswordlessHash(),
+        role: viewer.role,
+        status: 'Active',
+        reviewInfo: '本机开发：通过生产端管理员 Token 登录自动建立',
+        serverAccountName: viewer.serverAccountName ?? null,
+        serverAccountVerified: viewer.serverAccountVerified === true,
+      },
+    });
+  }
+
   private isActiveAdminUser(user: { role: string; status: string }): boolean {
     return user.status === 'Active' && (user.role === 'admin' || user.role === 'super_admin');
   }
 
-  async deleteOwnAccount(user: AuthenticatedUser, password: string): Promise<{ ok: true }> {
+  async deleteOwnAccount(
+    user: AuthenticatedUser,
+    password: string,
+    confirmUsername: string,
+  ): Promise<{ ok: true }> {
     const existingUser = await this.prisma.user.findUnique({
       where: {
         id: user.id,
@@ -845,7 +1024,14 @@ export class IdentityService {
       throw new BadRequestException('账户已经处于删除状态。');
     }
 
-    if (!(await this.secretHash.verifySecret(password, existingUser.passwordHash, 'password'))) {
+    // 无密码账户改为「输入当前用户名」确认，否则这类用户永远无法注销。
+    if (isPasswordlessHash(existingUser.passwordHash)) {
+      if (existingUser.username !== confirmUsername.trim()) {
+        throw new BadRequestException('请输入当前用户名以确认注销。');
+      }
+    } else if (
+      !(await this.secretHash.verifySecret(password, existingUser.passwordHash, 'password'))
+    ) {
       throw new UnauthorizedException('密码不正确，无法注销账户。');
     }
 
@@ -903,6 +1089,9 @@ export class IdentityService {
           revokedAt: now,
         },
       });
+
+      await tx.accessKey.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: now } });
+      await releaseExternalIdentities(tx, user.id);
 
       await anonymizeUserAuditLogs(tx, existingUser, deletedIdentity);
     });
@@ -1255,6 +1444,146 @@ export class IdentityService {
     };
   }
 
+  /**
+   * 导出当前账户可见的个人数据，对应隐私政策里的「查阅、复制个人信息」。
+   *
+   * 不导出会话令牌、密码/PIN 哈希、设备指纹哈希、API 密钥等凭据类数据。
+   */
+  async exportAccountData(user: AuthenticatedUser): Promise<Record<string, unknown>> {
+    const [
+      profile,
+      devices,
+      qqConnectBindings,
+      qqBotLinks,
+      passes,
+      ledgerEntries,
+      redemptionRequests,
+      disputes,
+      notifications,
+    ] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: user.id } }),
+      this.prisma.device.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'asc' } }),
+      this.prisma.qqConnectBinding.findMany({ where: { userId: user.id } }),
+      this.prisma.yctQqLink.findMany({ where: { ldpassUserId: user.id } }),
+      this.prisma.pass.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'asc' } }),
+      this.prisma.ledgerEntry.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.redemptionRequest.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.dispute.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'asc' } }),
+      this.prisma.userNotification.findMany({
+        where: { userId: user.id },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+
+    if (!profile) {
+      throw new UnauthorizedException('账户不存在或已经被删除。');
+    }
+
+    return {
+      exportedAt: new Date().toISOString(),
+      account: {
+        id: profile.id,
+        username: profile.username,
+        email: profile.email,
+        role: profile.role,
+        status: profile.status,
+        reviewInfo: profile.reviewInfo,
+        reviewRejectedReason: profile.reviewRejectedReason,
+        serverAccountName: profile.serverAccountName,
+        serverAccountVerified: profile.serverAccountVerified,
+        avatarUrl: profile.avatarUrl,
+        hasPassword: !isPasswordlessHash(profile.passwordHash),
+        createdAt: profile.createdAt,
+        updatedAt: profile.updatedAt,
+      },
+      devices: devices.map((device) => ({
+        id: device.id,
+        system: device.system,
+        label: device.label,
+        trustedUntil: device.trustedUntil,
+        lastLoginAt: device.lastLoginAt,
+        lastLoginIp: device.lastLoginIp,
+        revokedAt: device.revokedAt,
+        createdAt: device.createdAt,
+      })),
+      qqLogins: qqConnectBindings.map((binding) => ({
+        openId: binding.openId,
+        unionId: binding.unionId,
+        nickname: binding.nickname,
+        avatarUrl: binding.avatarUrl,
+        lastLoginAt: binding.lastLoginAt,
+        createdAt: binding.createdAt,
+      })),
+      qqBotLinks: qqBotLinks.map((link) => ({
+        scope: link.qqScope,
+        status: link.status,
+        groupOpenId: link.groupOpenId,
+        lastSeenAt: link.lastSeenAt,
+        createdAt: link.createdAt,
+      })),
+      passes: passes.map((pass) => ({
+        id: pass.id,
+        providerId: pass.providerId,
+        templateId: pass.templateId,
+        status: pass.status,
+        publicNumber: pass.publicNumber,
+        maskedNumber: pass.maskedNumber,
+        balanceValue: pass.balanceValue.toString(),
+        frozenValue: pass.frozenValue.toString(),
+        expiresAt: pass.expiresAt,
+        addedAt: pass.addedAt,
+        archivedAt: pass.archivedAt,
+        createdAt: pass.createdAt,
+        updatedAt: pass.updatedAt,
+      })),
+      ledgerEntries: ledgerEntries.map((entry) => ({
+        id: entry.id,
+        passId: entry.passId,
+        benefitType: entry.benefitType,
+        reason: entry.reason,
+        beforeValue: entry.beforeValue.toString(),
+        changeValue: entry.changeValue.toString(),
+        afterValue: entry.afterValue.toString(),
+        note: entry.note,
+        createdAt: entry.createdAt,
+      })),
+      redemptionRequests: redemptionRequests.map((request) => ({
+        id: request.id,
+        passId: request.passId,
+        status: request.status,
+        verificationMethod: request.verificationMethod,
+        requestedValue: request.requestedValue?.toString() ?? null,
+        createdAt: request.createdAt,
+        updatedAt: request.updatedAt,
+      })),
+      disputes: disputes.map((dispute) => ({
+        id: dispute.id,
+        passId: dispute.passId,
+        status: dispute.status,
+        subjectType: dispute.subjectType,
+        subjectId: dispute.subjectId,
+        reason: dispute.reason,
+        resolutionNote: dispute.resolutionNote,
+        createdAt: dispute.createdAt,
+        updatedAt: dispute.updatedAt,
+      })),
+      notifications: notifications.map((notification) => ({
+        id: notification.id,
+        kind: notification.kind,
+        title: notification.title,
+        body: notification.body,
+        readAt: notification.readAt,
+        createdAt: notification.createdAt,
+      })),
+    };
+  }
+
   async changePassword(
     user: AuthenticatedUser,
     currentPassword: string,
@@ -1270,10 +1599,21 @@ export class IdentityService {
       throw new UnauthorizedException('账户不存在或已经被删除。');
     }
 
-    if (
-      !(await this.secretHash.verifySecret(currentPassword, existingUser.passwordHash, 'password'))
-    ) {
-      throw new UnauthorizedException('当前密码不正确，无法修改密码。');
+    // 通过 QQ 一键开通的账户从未设置过密码，允许直接设置，不校验「当前密码」。
+    if (!isPasswordlessHash(existingUser.passwordHash)) {
+      if (!currentPassword) {
+        throw new BadRequestException('请输入当前密码。');
+      }
+
+      if (
+        !(await this.secretHash.verifySecret(
+          currentPassword,
+          existingUser.passwordHash,
+          'password',
+        ))
+      ) {
+        throw new UnauthorizedException('当前密码不正确，无法修改密码。');
+      }
     }
 
     await this.prisma.user.update({
@@ -2554,8 +2894,7 @@ export class IdentityService {
             fingerprintHash,
           },
         },
-      })) ??
-      (await this.findAndMigrateLegacyDevice(userId, clientDeviceId, fingerprintHash));
+      })) ?? (await this.findAndMigrateLegacyDevice(userId, clientDeviceId, fingerprintHash));
 
     const activeDeviceCount = await this.prisma.device.count({
       where: {
@@ -3464,6 +3803,7 @@ export class IdentityService {
     serverAccountVerified: boolean;
     avatarUrl?: string | null;
     expirationReminderDays: number;
+    passwordHash: string;
   }): PublicUser {
     return {
       id: user.id,
@@ -3478,6 +3818,7 @@ export class IdentityService {
       avatarUrl: this.resolveUserAvatarUrl(user),
       avatarFallbackUrl: this.resolveUserAvatarFallbackUrl(user),
       expirationReminderDays: user.expirationReminderDays,
+      hasPassword: !isPasswordlessHash(user.passwordHash),
     };
   }
 

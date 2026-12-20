@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { getJson, postJson } from '../api-client';
 import { readClientDevice } from '../device-client';
+import { QqLoginEntry } from '../qq-login-entry';
 
 interface LoginResponse {
   user: {
@@ -78,7 +79,6 @@ export function LoginForm({
   const [message, setMessage] = useState<string | null>(() =>
     readQqStatusMessage(initialQqStatus),
   );
-  const [qqLoginEnabled, setQqLoginEnabled] = useState(false);
   const [redirectValidation, setRedirectValidation] = useState<LoginRedirectValidation | null>(
     null,
   );
@@ -174,26 +174,6 @@ export function LoginForm({
       safeInternalNext ? '登录后将继续之前的操作。' : '站内回跳地址无效，登录后将返回钱包。',
     );
   }, [initialClientId, initialRedirectUri, initialNext, safeInternalNext]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    getJson<{ enabled: boolean }>('/api/auth/qq/status')
-      .then((result) => {
-        if (isMounted) {
-          setQqLoginEnabled(result.enabled);
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          setQqLoginEnabled(false);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -457,21 +437,10 @@ export function LoginForm({
           <span>{isValidatingRedirect ? '校验中' : isSubmitting ? '登录中' : '继续'}</span>
         </button>
       </div>
-      {qqLoginEnabled ? (
-        <div className="form-actions">
-          <a className="secondary-action" href={qqLoginHref}>
-            <span className="material-symbols-rounded" aria-hidden="true">
-              link
-            </span>
-            <span>使用 QQ 登录</span>
-          </a>
-        </div>
-      ) : null}
+      <QqLoginEntry originPath="/login" redirectPath={safeInternalNext ?? '/account'} />
     </form>
   );
 }
-
-const qqLoginHref = `/api/auth/qq/start?redirect=${encodeURIComponent('/account')}`;
 
 function readQqStatusMessage(status?: string): string | null {
   switch (status) {

@@ -74,4 +74,17 @@ export class QqLinksController {
 
     return this.qqLinksService.claimGroupToken(user, dto);
   }
+
+  /**
+   * 绑定页“切换账号”前释放当前账号对群 token 的认领。
+   * 只允许释放当前登录账号自己认领的 token，不改变绑定关系。
+   */
+  @Post('qq-link/group/release-claim')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async releaseGroupClaim(@Body() dto: ConfirmQqLinkTokenDto, @Req() request: ApiRequestLike) {
+    const user = await this.sessionAuth.requireActiveUser(request);
+
+    return this.qqLinksService.releaseGroupClaim(user, dto.token);
+  }
 }

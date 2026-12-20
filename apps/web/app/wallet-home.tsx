@@ -11,7 +11,9 @@ import {
 } from 'react';
 import { brandAssets } from '@ldpass/ui';
 import { getJson, postJson } from './api-client';
+import { AccessKeys } from './access-keys';
 import { DialogPortal } from './dialog-portal';
+import { QqLoginEntry } from './qq-login-entry';
 import {
   loadOfflineWalletSnapshot,
   saveOfflineWalletSnapshot,
@@ -28,6 +30,7 @@ const categories = [
 const decimalInputPattern = '[0-9]+(\\.[0-9]{1,6})?';
 
 const detailModuleLabels: Record<DetailModule, string> = {
+  accessKeys: '密钥管理',
   passInfo: '卡片详情',
   provider: '发卡方',
   ticket: '票券信息',
@@ -83,7 +86,7 @@ interface WalletPass {
   allowTopUpIn?: boolean;
   allowTopUpOut?: boolean;
   category: CategoryKey;
-  benefitType: 'amount' | 'points' | 'times';
+  benefitType: 'amount' | 'points' | 'times' | 'access';
   status: string;
   maskedNumber: string | null;
   backgroundImageUrl?: string | null;
@@ -171,6 +174,7 @@ interface WalletPassLedgerResponse {
 }
 
 type DetailModule =
+  | 'accessKeys'
   | 'passInfo'
   | 'provider'
   | 'ticket'
@@ -783,6 +787,7 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
       .includes(keyword);
   });
   const selectedPass = filteredPasses.find((pass) => pass.id === selectedPassId) ?? null;
+  const isAccess = selectedPass?.benefitType === 'access';
   const isDetailOpen = Boolean(selectedPass);
   const unreadNotifications = notifications.filter((notification) => !notification.readAt);
   const pendingReceivedTransfers = receivedTransfers.filter(
@@ -794,14 +799,14 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
       )
     : [];
   const selectedPassStatus = passDetail?.pass.status ?? selectedPass?.status ?? '';
-  const canUseSelectedPass = selectedPass
+  const canUseSelectedPass = !isAccess && selectedPass
     ? selectedPassStatus === 'Added' || selectedPassStatus === 'Active'
     : false;
-  const canTransferSelectedPass = selectedPass
+  const canTransferSelectedPass = !isAccess && selectedPass
     ? readTransferableRule(passDetail?.pass.rules)
     : false;
   const canTopUpSelectedPass = Boolean(
-    selectedPass &&
+    !isAccess && selectedPass &&
     selectedPassStatus === 'Active' &&
     (passDetail?.pass.allowTopUpIn ?? selectedPass.allowTopUpIn) === true,
   );
@@ -812,6 +817,7 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
             (pass) =>
               pass.id !== selectedPass.id &&
               pass.status === 'Active' &&
+              pass.benefitType !== 'access' &&
               pass.benefitType === selectedPass.benefitType &&
               pass.allowTopUpOut === true,
           )
@@ -1191,7 +1197,7 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
   }, [isUsingOfflineSnapshot, selectedPass?.id]);
 
   useEffect(() => {
-    if (!selectedPass) {
+    if (!selectedPass || isAccess) {
       setRedemptionRequests([]);
       setRedemptionMessage(null);
       setIsRedemptionsLoading(false);
@@ -1232,10 +1238,10 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
     return () => {
       isMounted = false;
     };
-  }, [isUsingOfflineSnapshot, selectedPass?.id]);
+  }, [isAccess, isUsingOfflineSnapshot, selectedPass?.id]);
 
   useEffect(() => {
-    if (!selectedPass) {
+    if (!selectedPass || isAccess) {
       setDisputes([]);
       setDisputeMessage(null);
       setIsDisputesLoading(false);
@@ -1276,10 +1282,10 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
     return () => {
       isMounted = false;
     };
-  }, [isUsingOfflineSnapshot, selectedPass?.id]);
+  }, [isAccess, isUsingOfflineSnapshot, selectedPass?.id]);
 
   useEffect(() => {
-    if (!selectedPass) {
+    if (!selectedPass || isAccess) {
       setTopUpHistory([]);
       setTopUpHistoryMessage(null);
       setIsTopUpHistoryLoading(false);
@@ -1320,7 +1326,7 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
     return () => {
       isMounted = false;
     };
-  }, [isUsingOfflineSnapshot, selectedPass?.id]);
+  }, [isAccess, isUsingOfflineSnapshot, selectedPass?.id]);
 
   const movePass = async (passId: string, direction: 'up' | 'down') => {
     if (isUsingOfflineSnapshot) {
@@ -1382,7 +1388,7 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
       return;
     }
 
-    if (!window.confirm(`从钱包中移除「${pass.displayName}」吗？历史记录会保留。`)) {
+    if (!window.confirm(`从钱包中移除「${pass.displayName}」吗？${pass.benefitType === 'access' ? '归档后，所有密钥将停止授权。' : '历史记录会保留。'}`)) {
       return;
     }
 
@@ -2417,6 +2423,9 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
                   <PassCardContent pass={selectedPass} />
                 </div>
               </div>
+              {isAccess ? (
+                <p className="detail-status">访问授权 · 归档后所有密钥将停止授权。</p>
+              ) : (
               <div className="detail-balance">
                 <span>当前余额</span>
                 <strong>
@@ -2426,6 +2435,7 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
                   )}
                 </strong>
               </div>
+              )}
               {isPassDetailLoading ? <p className="detail-status">正在读取详情...</p> : null}
               {passDetailMessage ? (
                 <p className="detail-status detail-status-error">{passDetailMessage}</p>
@@ -2481,6 +2491,15 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
                     <small>{locationVerificationRequired ? '已配置' : '未配置'}</small>
                   </button>
                 ) : null}
+                {isAccess ? (
+                  <button type="button" disabled={isUsingOfflineSnapshot || selectedPass.category !== 'identity_key'}
+                    className={activeDetailModule === 'accessKeys' ? 'is-active' : ''}
+                    onClick={() => openDetailModule('accessKeys')}>
+                    <span className="material-symbols-rounded" aria-hidden="true">vpn_key</span>
+                    <strong>密钥管理</strong>
+                    <small>{isUsingOfflineSnapshot ? '离线不可用' : '创建与撤销'}</small>
+                  </button>
+                ) : (<>
                 <button
                   className={activeDetailModule === 'topUp' ? 'is-active' : ''}
                   type="button"
@@ -2549,6 +2568,7 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
                     {activeDetailModule === 'ledger' ? transactionRecords.length : '查看'}
                   </small>
                 </button>
+                </>)}
                 <button
                   className="detail-action-danger"
                   type="button"
@@ -2558,11 +2578,11 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
                   <span className="material-symbols-rounded" aria-hidden="true">
                     delete
                   </span>
-                  <strong>删除</strong>
+                  <strong>{isAccess ? '归档' : '删除'}</strong>
                   <small>{isUsingOfflineSnapshot ? '离线不可用' : '移除'}</small>
                 </button>
               </div>
-              {activeDetailModuleLabel ? (
+              {activeDetailModuleLabel && (!isAccess || ['accessKeys', 'passInfo', 'provider', 'location'].includes(activeDetailModule ?? '')) ? (
                 <DialogPortal active={isDetailModuleDialog}>
                   <div
                     className={`detail-module-slot ${isDetailModuleDialog ? 'is-dialog' : 'is-inline'}`}
@@ -2592,6 +2612,11 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
                           </span>
                         </button>
                       </div>
+                      {activeDetailModule === 'accessKeys' && isAccess && selectedPass.category === 'identity_key' && !isUsingOfflineSnapshot ? (
+                        <AccessKeys key={selectedPass.id} passId={selectedPass.id}
+                          expiresAt={passDetail?.pass.expiresAt ?? selectedPass.expiresAt}
+                          active={selectedPassStatus === 'Active' || selectedPassStatus === 'Added'} />
+                      ) : null}
                       {activeDetailModule === 'passInfo' ? (
                         <section className="detail-pass-info" aria-label="卡片详情">
                           <dl className="detail-list">
@@ -2611,6 +2636,7 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
                               <dt>状态</dt>
                               <dd>{passDetail?.pass.status ?? selectedPass.status}</dd>
                             </div>
+                            {!isAccess ? (<>
                             <div>
                               <dt>冻结值</dt>
                               <dd>{passDetail?.pass.frozenValue ?? selectedPass.frozenValue}</dd>
@@ -2621,6 +2647,7 @@ export function WalletHome({ initialCategory, initialPassId }: WalletHomeProps) 
                                 {passDetail?.pass.overdraftLimit ?? selectedPass.overdraftLimit}
                               </dd>
                             </div>
+                            </> ) : null}
                             <div>
                               <dt>有效期</dt>
                               <dd>
@@ -3568,6 +3595,7 @@ function formatDeviceSystem(system: string): string {
 
 function isDialogDetailModule(module: DetailModule): boolean {
   return [
+    'accessKeys',
     'passInfo',
     'provider',
     'ticket',
@@ -3701,7 +3729,7 @@ function PassCardContent({ pass }: { pass: WalletPass }) {
       ) : null}
       {shouldShowFallbackInfo ? <strong>{pass.title}</strong> : null}
       {shouldShowFallbackInfo ? (
-        <b>{formatBenefitValue(pass.balanceValue, pass.benefitType)}</b>
+        <b>{pass.benefitType === 'access' ? '访问授权' : formatBenefitValue(pass.balanceValue, pass.benefitType)}</b>
       ) : null}
       <small>{formatPassTailNumber(pass.maskedNumber) ?? '****'}</small>
     </>
@@ -3738,6 +3766,7 @@ function UnauthenticatedHome({ message }: { message: string | null }) {
             使用领取码
           </a>
         </div>
+        <QqLoginEntry originPath="/" className="qq-login-section guest-qq-login" />
       </div>
       <div className="guest-home-visual" aria-hidden="true">
         <div className="wallet-pass-card wallet-pass-card-account">

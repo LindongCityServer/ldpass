@@ -6,6 +6,12 @@ export class QqConnectStartQueryDto {
   @IsString()
   @MaxLength(200)
   redirect?: string;
+
+  /** 发起页（/login、/register、/），失败时回到这里。 */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  origin?: string;
 }
 
 export class QqConnectCallbackQueryDto {

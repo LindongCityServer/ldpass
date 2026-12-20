@@ -1,4 +1,5 @@
 import { brandAssets } from '@ldpass/ui';
+import { QqLoginEntry } from '../qq-login-entry';
 import { RegisterMethodTabs } from './register-method-tabs';
 import { ThemeSettings } from '../theme-provider';
 
@@ -29,6 +30,7 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
         <h1 id="register-title">注册</h1>
 
         <RegisterMethodTabs initialMethod={initialMethod} />
+        <QqLoginEntry redirectPath="/account" originPath="/register" />
         <p className="auth-switch auth-legal-links">
           注册即表示你知晓平台会处理账户、设备、服务器验证和卡券相关信息。
           <a href="/legal/terms">服务条款</a>

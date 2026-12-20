@@ -1460,6 +1460,244 @@ async function createUser(status = 'Active') {
   });
 }
 
+describe('QQ union_openid 快速绑定', () => {
+  const appId = 'quick-connect-test';
+  const enabledConfig = () => {
+    process.env.QQ_CONNECT_ENABLED = 'true';
+    process.env.QQ_CONNECT_APP_ID = appId;
+    process.env.QQ_CONNECT_APP_KEY = 'test-only-connect-key';
+    process.env.QQ_BOT_VERIFIED_CONNECT_APP_ID = appId;
+  };
+  beforeEach(enabledConfig);
+  after(() => {
+    delete process.env.QQ_BOT_VERIFIED_CONNECT_APP_ID;
+  });
+
+  async function fixture(scope = 'c2c') {
+    const user = await createUser();
+    const unionOpenId = `connect-${randomPart()}`;
+    const binding = await prisma.qqConnectBinding.create({
+      data: { userId: user.id, openId: unionOpenId },
+    });
+    const identity = {
+      connectAppId: appId,
+      unionOpenId,
+      openId: `bot-${randomPart()}`,
+      scope,
+      ...(scope === 'group' ? { groupOpenId: `group-${randomPart()}` } : {}),
+    };
+    return { user, binding, identity };
+  }
+  const prepare = (identity) =>
+    callBot('/api/internal/qq-link/quick/prepare', { method: 'POST', body: identity });
+  const confirm = (identity, token) =>
+    callBot('/api/internal/qq-link/quick/confirm', {
+      method: 'POST',
+      body: { ...identity, token },
+    });
+
+  test('默认关闭、错误 AppID 和缺失内部鉴权不创建请求', async () => {
+    const { identity } = await fixture();
+    delete process.env.QQ_BOT_VERIFIED_CONNECT_APP_ID;
+    assert.equal((await prepare(identity)).status, 503);
+    enabledConfig();
+    assert.notEqual((await prepare({ ...identity, connectAppId: 'other' })).status, 200);
+    assert.equal(
+      (await callApi('/api/internal/qq-link/quick/prepare', { method: 'POST', body: identity }))
+        .status,
+      401,
+    );
+    assert.equal(
+      await prisma.qqBotQuickLinkRequest.count({ where: { qqOpenId: identity.openId } }),
+      0,
+    );
+  });
+
+  test('只匹配 openId，缺少字段、无匹配和仅 unionId 相同均不绑定', async () => {
+    const { identity, binding } = await fixture();
+    await prisma.qqConnectBinding.update({
+      where: { id: binding.id },
+      data: { unionId: 'union-id-only' },
+    });
+    const missing = { ...identity };
+    delete missing.unionOpenId;
+    assert.equal((await prepare(missing)).status, 400);
+    for (const unionOpenId of ['unmatched', 'union-id-only']) {
+      const response = await prepare({ ...identity, unionOpenId });
+      assert.equal(response.status, 200);
+      assert.equal(response.body.matched, false);
+    }
+    assert.equal(await prisma.yctQqLink.count({ where: { qqOpenId: identity.openId } }), 0);
+  });
+
+  for (const scope of ['c2c', 'group']) {
+    test(`${scope} 发起不创建绑定，原身份确认后建立绑定且不能重放`, async () => {
+      const { identity, user } = await fixture(scope);
+      const issued = await prepare(identity);
+      assert.equal(issued.status, 200);
+      assert.equal(issued.headers.get('cache-control'), 'no-store');
+      assert.equal(issued.body.matched, true);
+      assert.ok(issued.body.token);
+      assert.ok(!JSON.stringify(issued.body).includes(user.username));
+      assert.ok(!JSON.stringify(issued.body).includes(identity.unionOpenId));
+      const query = new URLSearchParams({
+        openId: identity.openId,
+        scope,
+        ...(identity.groupOpenId ? { groupOpenId: identity.groupOpenId } : {}),
+      });
+      assert.equal((await callBot(`/api/internal/qq-link/resolve?${query}`)).body.link, null);
+      const response = await confirm(identity, issued.body.token);
+      assert.equal(response.status, 200);
+      assert.equal(response.body.link.ldpassUserId, user.id);
+      assert.equal(response.body.link.scope, scope);
+      const stored = await prisma.yctQqLink.findUnique({ where: { id: response.body.link.id } });
+      assert.equal(stored.qqOpenId, identity.openId);
+      assert.notEqual((await confirm(identity, issued.body.token)).status, 200);
+      assert.equal(
+        await prisma.yctQqLink.count({ where: { qqOpenId: identity.openId, status: 'active' } }),
+        1,
+      );
+      const audit = await prisma.auditLog.findMany({ where: { subjectId: stored.id } });
+      assert.ok(audit.length > 0);
+      assert.ok(!JSON.stringify(audit).includes(issued.body.token));
+      assert.ok(!JSON.stringify(audit).includes(identity.unionOpenId));
+    });
+  }
+
+  test('其他发送者、群、scope、union_openid 不能确认，网页接口不能消费快速令牌', async () => {
+    const { identity, user } = await fixture('group');
+    const issued = await prepare(identity);
+    for (const changed of [
+      { openId: 'other-sender' },
+      { groupOpenId: 'other-group' },
+      { scope: 'c2c', groupOpenId: null },
+      { unionOpenId: 'other-connect' },
+    ])
+      assert.notEqual((await confirm({ ...identity, ...changed }, issued.body.token)).status, 200);
+    const cookie = await createSession(user.id);
+    for (const path of ['/api/account/qq-link/confirm', '/api/account/qq-link/group/claim']) {
+      assert.notEqual(
+        (await callApi(path, { method: 'POST', cookie, body: { token: issued.body.token } }))
+          .status,
+        200,
+      );
+    }
+    assert.equal((await confirm(identity, issued.body.token)).status, 200);
+  });
+
+  test('重复发起、过期、关闭配置后旧令牌不可确认', async () => {
+    const { identity } = await fixture();
+    const old = await prepare(identity);
+    const current = await prepare(identity);
+    assert.notEqual((await confirm(identity, old.body.token)).status, 200);
+    await prisma.qqBotQuickLinkRequest.updateMany({
+      where: { qqOpenId: identity.openId, status: 'active' },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    assert.notEqual((await confirm(identity, current.body.token)).status, 200);
+    const fresh = await prepare(identity);
+    delete process.env.QQ_BOT_VERIFIED_CONNECT_APP_ID;
+    assert.equal((await confirm(identity, fresh.body.token)).status, 503);
+  });
+
+  test('QQ 登录解绑后重建同账号绑定，旧令牌失效', async () => {
+    const { identity, binding, user } = await fixture();
+    const issued = await prepare(identity);
+    await prisma.qqConnectBinding.delete({ where: { id: binding.id } });
+    await prisma.qqConnectBinding.create({
+      data: { userId: user.id, openId: identity.unionOpenId },
+    });
+    assert.notEqual((await confirm(identity, issued.body.token)).status, 200);
+    assert.equal(await prisma.yctQqLink.count({ where: { qqOpenId: identity.openId } }), 0);
+  });
+
+  test('发起后账号禁用，确认失败', async () => {
+    const { identity, user } = await fixture();
+    const issued = await prepare(identity);
+    await prisma.user.update({ where: { id: user.id }, data: { status: 'Suspended' } });
+    assert.equal((await confirm(identity, issued.body.token)).status, 403);
+  });
+
+  test('历史绑定冲突不会覆盖旧账号', async () => {
+    const { identity } = await fixture();
+    const other = await createUser();
+    const link = await bindC2cLink(await createSession(other.id), identity.openId);
+    const issued = await prepare(identity);
+    if (issued.status === 200 && issued.body.matched) {
+      assert.equal((await confirm(identity, issued.body.token)).status, 409);
+    } else assert.equal(issued.status, 409);
+    assert.equal(
+      (await prisma.yctQqLink.findUnique({ where: { id: link.id } })).ldpassUserId,
+      other.id,
+    );
+  });
+
+  test('机器人解绑取消未绑定请求，查询不恢复，可主动重新发起', async () => {
+    const { identity } = await fixture();
+    const issued = await prepare(identity);
+    assert.equal(
+      (
+        await callBot('/api/internal/qq-link/unlink', {
+          method: 'POST',
+          body: { openId: identity.openId, scope: identity.scope },
+        })
+      ).status,
+      200,
+    );
+    assert.notEqual((await confirm(identity, issued.body.token)).status, 200);
+    const fresh = await prepare(identity);
+    assert.equal((await confirm(identity, fresh.body.token)).status, 200);
+  });
+
+  test('账户页解绑取消同身份待确认请求', async () => {
+    const { identity, user } = await fixture();
+    const cookie = await createSession(user.id);
+    const existing = await bindC2cLink(cookie, identity.openId);
+    const issued = await prepare(identity);
+    assert.equal(
+      (await callApi(`/api/account/qq-links/${existing.id}`, { method: 'DELETE', cookie })).status,
+      200,
+    );
+    assert.notEqual((await confirm(identity, issued.body.token)).status, 200);
+    const response = await callBot(
+      `/api/internal/qq-link/resolve?${new URLSearchParams({ openId: identity.openId, scope: 'c2c' })}`,
+    );
+    assert.equal(response.body.link, null);
+  });
+
+  test('管理员解绑使同身份待确认请求失效', async () => {
+    const { identity, user } = await fixture();
+    const link = await bindC2cLink(await createSession(user.id), identity.openId);
+    const issued = await prepare(identity);
+    const { AdminQqBindingsService } =
+      await import('../dist/modules/admin/admin-qq-bindings.service.js');
+    const events = [];
+    const service = new AdminQqBindingsService(prisma, {
+      publish: async (event) => {
+        events.push(event);
+      },
+    });
+    await service.revokeBotLink(link.id, { id: 'test-admin' });
+    assert.notEqual((await confirm(identity, issued.body.token)).status, 200);
+    assert.equal((await prisma.yctQqLink.findUnique({ where: { id: link.id } })).status, 'revoked');
+    assert.equal(events[0].type, 'QqLinkRevoked');
+  });
+
+  test('同令牌并发确认只创建一条绑定', async () => {
+    const { identity } = await fixture();
+    const issued = await prepare(identity);
+    const results = await Promise.all([
+      confirm(identity, issued.body.token),
+      confirm(identity, issued.body.token),
+    ]);
+    assert.equal(results.filter((result) => result.status === 200).length, 1);
+    assert.equal(
+      await prisma.yctQqLink.count({ where: { qqOpenId: identity.openId, status: 'active' } }),
+      1,
+    );
+  });
+});
+
 async function createSession(userId) {
   const token = randomBytes(32).toString('base64url');
   const tokenHash = createHmac('sha256', process.env.SESSION_SECRET)

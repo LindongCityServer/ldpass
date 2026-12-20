@@ -13,7 +13,7 @@ export interface OfflineWalletPass {
   allowTopUpIn?: boolean;
   allowTopUpOut?: boolean;
   category: 'account' | 'identity_key' | 'ticket';
-  benefitType: 'amount' | 'points' | 'times';
+  benefitType: 'amount' | 'points' | 'times' | 'access';
   status: string;
   maskedNumber: string | null;
   backgroundImageUrl?: string | null;
@@ -111,6 +111,7 @@ function sanitizePass(value: unknown): OfflineWalletPass | null {
     typeof pass.title !== 'string' ||
     !isCategory(pass.category) ||
     !isBenefitType(pass.benefitType) ||
+    (pass.benefitType === 'access' && pass.category !== 'identity_key') ||
     typeof pass.status !== 'string' ||
     typeof pass.balanceValue !== 'string' ||
     typeof pass.frozenValue !== 'string' ||
@@ -149,5 +150,5 @@ function isCategory(value: unknown): value is OfflineWalletPass['category'] {
 }
 
 function isBenefitType(value: unknown): value is OfflineWalletPass['benefitType'] {
-  return value === 'amount' || value === 'points' || value === 'times';
+  return value === 'amount' || value === 'points' || value === 'times' || value === 'access';
 }

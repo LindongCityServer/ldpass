@@ -14,7 +14,7 @@ interface ProviderPass {
   displayName: string;
   title: string;
   category: string;
-  benefitType: 'amount' | 'points' | 'times';
+  benefitType: 'amount' | 'points' | 'times' | 'access';
   status: string;
   publicNumber: string | null;
   maskedNumber: string | null;
@@ -340,7 +340,7 @@ export function ProviderPassesPanel() {
       const result = await getJson<ProviderRedemptionsResponse>(
         `/api/provider/redemptions?${search.toString()}`,
       );
-      setRedemptionRequests(result.redemptionRequests);
+      setRedemptionRequests(result.redemptionRequests.filter((request) => request.pass.benefitType !== 'access'));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '读取核销请求失败。');
     } finally {
@@ -422,6 +422,7 @@ export function ProviderPassesPanel() {
   }, [selectedPass?.id, selectedPass?.ticketInfo]);
 
   const openPassDialog = (pass: ProviderPass, dialogKind: ProviderPassDialogKind) => {
+    if (pass.benefitType === 'access' && dialogKind !== 'detail' && dialogKind !== 'status') return;
     setSelectedPassId(pass.id);
     setActivePassDialog(dialogKind);
 
@@ -1660,9 +1661,9 @@ export function ProviderPassesPanel() {
               <div>
                 <h2>{pass.displayName}</h2>
                 <p>
-                  {formatPassStatus(pass.status)} · {formatBenefitLabel(pass.benefitType)} ·
-                  当前值：
-                  {formatBenefitValue(pass.balanceValue, pass.benefitType)}
+                  {formatPassStatus(pass.status)} · {formatBenefitLabel(pass.benefitType)}
+                  {pass.benefitType !== 'access' ? (<> · 当前值：{formatBenefitValue(pass.balanceValue, pass.benefitType)}</>) : null}
+
                 </p>
                 <p>
                   持有人：{holder} · 尾号：{passNumber}
@@ -1676,29 +1677,33 @@ export function ProviderPassesPanel() {
                 >
                   详情
                 </button>
-                <button
-                  className="secondary-action"
-                  type="button"
-                  onClick={() => openPassDialog(pass, 'adjust')}
-                >
-                  调整余额
-                </button>
-                <button
-                  className="secondary-action"
-                  type="button"
-                  disabled={!pass.user}
-                  onClick={() => openPassDialog(pass, 'redemption')}
-                >
-                  发起消耗
-                </button>
-                <button
-                  className="secondary-action"
-                  type="button"
-                  disabled={!pass.user}
-                  onClick={() => openPassDialog(pass, 'actionLink')}
-                >
-                  操作链接
-                </button>
+                {pass.benefitType !== 'access' ? (
+                  <>
+                    <button
+                      className="secondary-action"
+                      type="button"
+                      onClick={() => openPassDialog(pass, 'adjust')}
+                    >
+                      调整余额
+                    </button>
+                    <button
+                      className="secondary-action"
+                      type="button"
+                      disabled={!pass.user}
+                      onClick={() => openPassDialog(pass, 'redemption')}
+                    >
+                      发起消耗
+                    </button>
+                    <button
+                      className="secondary-action"
+                      type="button"
+                      disabled={!pass.user}
+                      onClick={() => openPassDialog(pass, 'actionLink')}
+                    >
+                      操作链接
+                    </button>
+                  </>
+                ) : null}
                 <button
                   className="secondary-action"
                   type="button"
@@ -1813,18 +1818,22 @@ function ProviderPassDetail({ pass }: { pass: ProviderPass }) {
         <dt>权益类型</dt>
         <dd>{formatBenefitLabel(pass.benefitType)}</dd>
       </div>
-      <div>
-        <dt>当前值</dt>
-        <dd>{formatBenefitValue(pass.balanceValue, pass.benefitType)}</dd>
-      </div>
-      <div>
-        <dt>冻结值</dt>
-        <dd>{formatBenefitValue(pass.frozenValue, pass.benefitType)}</dd>
-      </div>
-      <div>
-        <dt>透支额度</dt>
-        <dd>{formatBenefitValue(pass.overdraftLimit, pass.benefitType)}</dd>
-      </div>
+      {pass.benefitType !== 'access' ? (
+        <>
+          <div>
+            <dt>当前值</dt>
+            <dd>{formatBenefitValue(pass.balanceValue, pass.benefitType)}</dd>
+          </div>
+          <div>
+            <dt>冻结值</dt>
+            <dd>{formatBenefitValue(pass.frozenValue, pass.benefitType)}</dd>
+          </div>
+          <div>
+            <dt>透支额度</dt>
+            <dd>{formatBenefitValue(pass.overdraftLimit, pass.benefitType)}</dd>
+          </div>
+        </>
+      ) : null}
       {pass.category === 'ticket' ? (
         <>
           <div>
@@ -1878,6 +1887,7 @@ function formatBenefitLabel(benefitType: ProviderPass['benefitType']): string {
     amount: '金额',
     points: '积分',
     times: '次数',
+    access: '访问资格（非消耗型）',
   };
 
   return labels[benefitType];

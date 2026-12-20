@@ -7,7 +7,8 @@ import { EVENT_BUS } from '@ldpass/event-bus';
 import type { AuthenticatedUser } from '../../shared/auth/session-auth.service.js';
 import { PrismaService } from '../../shared/database/prisma.service.js';
 
-type ExpiringBenefitType = Extract<BenefitType, 'points' | 'times'>;
+type ExpiringBenefitType = Extract<BenefitType, 'points' | 'times' | 'access'>;
+const KEY_REMINDER_DAYS = 7;
 
 @Injectable()
 export class NotificationsService {
@@ -130,7 +131,7 @@ export class NotificationsService {
         },
         template: {
           benefitType: {
-            in: ['points', 'times'],
+            in: ['points', 'times', 'access'],
           },
         },
       },
@@ -203,9 +204,58 @@ export class NotificationsService {
       createdCount += 1;
     }
 
-    return {
-      createdCount,
-    };
+    createdCount += await this.syncAccessKeyExpirationReminders(user.id, now);
+    return { createdCount };
+  }
+
+  private async syncAccessKeyExpirationReminders(userId: string, now: Date): Promise<number> {
+    const horizon = new Date(now.getTime() + KEY_REMINDER_DAYS * 24 * 60 * 60 * 1000);
+    const keys = await this.prisma.accessKey.findMany({
+      where: {
+        userId,
+        revokedAt: null,
+        expiresAt: { gt: now, lte: horizon },
+        pass: {
+          userId,
+          archivedAt: null,
+          status: { in: ['Added', 'Active'] },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+          template: { benefitType: 'access' },
+        },
+      },
+      select: { id: true, name: true, passId: true, expiresAt: true },
+      orderBy: { expiresAt: 'asc' },
+    });
+
+    let createdCount = 0;
+    for (const key of keys) {
+      const expiresAt = key.expiresAt.toISOString();
+      const dedupeKey = `access-key-expiration:${key.id}:${expiresAt}`;
+      const id = randomUUID();
+      const notification = await this.prisma.userNotification.upsert({
+        where: { dedupeKey },
+        create: {
+          id,
+          userId,
+          passId: key.passId,
+          kind: 'pass_expiration',
+          title: '访问密钥即将过期',
+          body: `访问密钥「${key.name}」将于 ${formatDate(key.expiresAt)} 过期。`,
+          dedupeKey,
+          metadata: {
+            keyId: key.id,
+            passId: key.passId,
+            benefitType: 'access',
+            expiresAt,
+            reminderDays: KEY_REMINDER_DAYS,
+          },
+        },
+        update: {},
+        select: { id: true },
+      });
+      if (notification.id === id) createdCount += 1;
+    }
+    return createdCount;
   }
 
   private toNotificationView(notification: {
@@ -229,6 +279,12 @@ export class NotificationsService {
       };
     } | null;
   }) {
+    const { metadata } = notification;
+    const keyExpiresAt =
+      metadata && typeof metadata === 'object' && !Array.isArray(metadata) &&
+      typeof metadata.keyId === 'string' && typeof metadata.expiresAt === 'string'
+        ? metadata.expiresAt
+        : null;
     return {
       id: notification.id,
       kind: notification.kind,
@@ -239,7 +295,7 @@ export class NotificationsService {
       displayName: notification.pass?.template.displayName ?? null,
       benefitType: notification.pass?.template.benefitType ?? null,
       maskedNumber: notification.pass?.maskedNumber ?? null,
-      expiresAt: notification.pass?.expiresAt?.toISOString() ?? null,
+      expiresAt: keyExpiresAt ?? notification.pass?.expiresAt?.toISOString() ?? null,
       readAt: notification.readAt?.toISOString() ?? null,
       createdAt: notification.createdAt.toISOString(),
       metadata: notification.metadata,

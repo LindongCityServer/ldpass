@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { ApiClientError, getJson, postJson } from '../api-client';
 
 type ActionKind = 'use' | 'top_up' | 'ride_authorization';
-type BenefitType = 'amount' | 'points' | 'times';
+type BenefitType = 'amount' | 'points' | 'times' | 'access';
 type VerificationMethod = 'server_account' | 'pin';
 type SelectionScope = 'same_provider' | 'top_up_sources' | 'all_authorized';
 
@@ -187,6 +187,12 @@ export function ActionLinkForm({ initialToken }: ActionLinkFormProps) {
         const result = await getJson<ActionLinkPreviewResponse>(
           `/api/wallet/action-links/preview?token=${encodeURIComponent(token)}`,
         );
+        if (result.targetPass?.benefitType === 'access') {
+          setMessage('访问资格不支持该操作。');
+          return null;
+        }
+        result.selectablePasses = result.selectablePasses.filter((pass) => pass.benefitType !== 'access');
+        result.sourcePasses = result.sourcePasses.filter((pass) => pass.benefitType !== 'access');
         setPreview(result);
         setSelectedTargetPassId(result.targetPass?.id ?? result.selectablePasses[0]?.id ?? '');
         setSelectedSourcePassId(result.sourcePasses[0]?.id ?? '');
@@ -843,6 +849,7 @@ function formatBenefitValue(value: string, benefitType: BenefitType): string {
     amount: '额度',
     points: '积分',
     times: '次',
+    access: '访问资格',
   };
 
   return `${value} ${labels[benefitType]}`;

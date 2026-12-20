@@ -1,11 +1,17 @@
-import { randomUUID } from 'node:crypto';
-import type { UserStatus } from '@ldpass/contracts';
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { IpRegion, UserStatus } from '@ldpass/contracts';
 import { Prisma } from '@ldpass/database';
 import type { EventBus } from '@ldpass/event-bus';
 import { EVENT_BUS } from '@ldpass/event-bus';
 import { Inject, Injectable, Logger, ServiceUnavailableException } from '../../framework.js';
+import { IpRegionService } from '../../shared/auth/ip-region.service.js';
+import { createPasswordlessHash } from '../../shared/auth/password-state.js';
 import { SessionAuthService } from '../../shared/auth/session-auth.service.js';
-import type { ApiRequestLike, ApiResponseLike } from '../../shared/auth/request-context.js';
+import {
+  readClientIp,
+  type ApiRequestLike,
+  type ApiResponseLike,
+} from '../../shared/auth/request-context.js';
 import { readSecretValue } from '../../shared/auth/secret-config.js';
 import { PrismaService } from '../../shared/database/prisma.service.js';
 import {
@@ -23,6 +29,7 @@ import {
   QQ_CONNECT_STATE_COOKIE,
   createQqConnectState,
   isSameQqConnectState,
+  normalizeQqConnectOrigin,
   normalizeQqConnectRedirectPath,
   readCookieValue,
   readQqConnectState,
@@ -48,10 +55,9 @@ export type QqConnectAuthorizationStart = {
 };
 
 export type QqConnectCallbackResult =
-  | { kind: 'login'; redirectPath: string }
-  | { kind: 'bound' }
-  | { kind: 'unbound' }
-  | { kind: 'rejected'; reason: QqConnectRejectionReason };
+  | { kind: 'login'; redirectPath: string; created: boolean }
+  | { kind: 'bound'; redirectPath: string }
+  | { kind: 'rejected'; reason: QqConnectRejectionReason; originPath: string };
 
 export interface QqConnectCallbackInput {
   request: ApiRequestLike;
@@ -73,6 +79,7 @@ export class QqConnectService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly sessionAuth: SessionAuthService,
+    private readonly ipRegion: IpRegionService,
     @Inject(EVENT_BUS) private readonly eventBus: EventBus,
   ) {}
 
@@ -86,6 +93,7 @@ export class QqConnectService {
   createAuthorization(
     request: ApiRequestLike,
     rawRedirectPath: string | undefined,
+    rawOriginPath: string | undefined,
   ): QqConnectAuthorizationStart {
     const config = readQqConnectConfig(request);
 
@@ -96,6 +104,7 @@ export class QqConnectService {
     const { state, cookieValue } = createQqConnectState(
       this.readStateSecret(),
       normalizeQqConnectRedirectPath(rawRedirectPath),
+      normalizeQqConnectOrigin(rawOriginPath),
     );
     const authorizeUrl = new URL(QQ_CONNECT_AUTHORIZE_ENDPOINT);
     authorizeUrl.searchParams.set('response_type', 'code');
@@ -118,26 +127,30 @@ export class QqConnectService {
    */
   async completeAuthorization(input: QqConnectCallbackInput): Promise<QqConnectCallbackResult> {
     const config = readQqConnectConfig(input.request);
-
-    if (!config) {
-      return { kind: 'rejected', reason: 'disabled' };
-    }
-
-    if (input.error) {
-      return { kind: 'rejected', reason: 'denied' };
-    }
-
     const statePayload = readQqConnectState(
       this.readStateSecret(),
       readCookieValue(input.request, QQ_CONNECT_STATE_COOKIE),
     );
+    const originPath = statePayload?.originPath ?? '/login';
 
-    if (!statePayload || !isSameQqConnectState(statePayload.state, input.state)) {
-      return { kind: 'rejected', reason: 'state' };
+    if (!config) {
+      return { kind: 'rejected', reason: 'disabled', originPath };
+    }
+
+    if (input.error) {
+      return { kind: 'rejected', reason: 'denied', originPath };
+    }
+
+    if (!statePayload) {
+      return { kind: 'rejected', reason: 'state', originPath };
+    }
+
+    if (!isSameQqConnectState(statePayload.state, input.state)) {
+      return { kind: 'rejected', reason: 'state', originPath };
     }
 
     if (!input.code) {
-      return { kind: 'rejected', reason: 'state' };
+      return { kind: 'rejected', reason: 'state', originPath };
     }
 
     try {
@@ -152,13 +165,14 @@ export class QqConnectService {
         unionId: identity.unionId,
         profile,
         redirectPath: normalizeQqConnectRedirectPath(statePayload.redirectPath),
+        originPath,
       });
     } catch (error) {
       this.logger.warn(
         `QQ 登录回调处理失败：${error instanceof Error ? error.message : String(error)}`,
       );
 
-      return { kind: 'rejected', reason: 'failed' };
+      return { kind: 'rejected', reason: 'failed', originPath };
     }
   }
 
@@ -169,6 +183,7 @@ export class QqConnectService {
     unionId: string | null;
     profile: QqConnectProfile;
     redirectPath: string;
+    originPath: string;
   }): Promise<QqConnectCallbackResult> {
     const binding = await this.prisma.qqConnectBinding.findUnique({
       where: { openId: input.openId },
@@ -178,7 +193,7 @@ export class QqConnectService {
       const user = await this.prisma.user.findUnique({ where: { id: binding.userId } });
 
       if (!user || user.status === 'Deleted') {
-        return { kind: 'rejected', reason: 'unavailable' };
+        return { kind: 'rejected', reason: 'unavailable', originPath: input.originPath };
       }
 
       await this.prisma.qqConnectBinding.update({
@@ -193,17 +208,23 @@ export class QqConnectService {
       await this.sessionAuth.createSession(user.id, input.request, input.response);
       await this.publishLoggedIn(user.id, user.status);
 
-      return { kind: 'login', redirectPath: input.redirectPath };
+      return { kind: 'login', redirectPath: input.redirectPath, created: false };
     }
 
     const currentSession = await this.sessionAuth.getCurrentSession(input.request);
 
     if (!currentSession) {
-      return { kind: 'unbound' };
+      // 一键开通：QQ 互联规范要求「输入 QQ 账号并登录后享有与注册用户同等权限」，
+      // 因此未绑定的 QQ 不再跳回登录页，而是自动开一个待审核账户并直接登录。
+      const provisioned = await this.provisionAccount(input);
+      await this.sessionAuth.createSession(provisioned.userId, input.request, input.response);
+      await this.publishLoggedIn(provisioned.userId, provisioned.status);
+
+      return { kind: 'login', redirectPath: input.redirectPath, created: true };
     }
 
     if (currentSession.user.status !== 'Active') {
-      return { kind: 'rejected', reason: 'inactive' };
+      return { kind: 'rejected', reason: 'inactive', originPath: input.originPath };
     }
 
     try {
@@ -219,13 +240,147 @@ export class QqConnectService {
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
-        return { kind: 'rejected', reason: 'conflict' };
+        return { kind: 'rejected', reason: 'conflict', originPath: input.originPath };
       }
 
       throw error;
     }
 
-    return { kind: 'bound' };
+    return { kind: 'bound', redirectPath: input.redirectPath };
+  }
+
+  /**
+   * 为首次通过 QQ 登录的用户自动开通账户。
+   *
+   * 状态沿用站内注册的 PendingReview，管理员仍可在后台审核；
+   * 自动生成的邮箱是不可投递的占位地址，密码哈希用一个随机串生成，因此不能用密码登录。
+   */
+  private async provisionAccount(input: {
+    request: ApiRequestLike;
+    openId: string;
+    unionId: string | null;
+    profile: QqConnectProfile;
+  }): Promise<{ userId: string; status: UserStatus }> {
+    const registrationIp = readClientIp(input.request);
+    const registrationIpRegion = await this.ipRegion.resolve(registrationIp);
+    const passwordHash = createPasswordlessHash();
+    const reviewInfo = '通过 QQ 登录自动开通，等待管理员审核';
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      let createdUserId: string | null = null;
+
+      try {
+        const user = await this.prisma.user.create({
+          data: {
+            username: createQqUsername(input.profile.nickname),
+            email: createQqEmail(),
+            passwordHash,
+            status: 'PendingReview',
+            reviewInfo,
+            registrationIp,
+            registrationIpRegion: toIpRegionJson(registrationIpRegion),
+            ...(input.profile.avatarUrl ? { avatarUrl: input.profile.avatarUrl } : {}),
+          },
+        });
+        createdUserId = user.id;
+
+        try {
+          await this.prisma.qqConnectBinding.create({
+            data: {
+              userId: user.id,
+              openId: input.openId,
+              unionId: input.unionId,
+              nickname: input.profile.nickname,
+              avatarUrl: input.profile.avatarUrl,
+              lastLoginAt: new Date(),
+            },
+          });
+        } catch (error) {
+          if (!isUniqueViolation(error)) {
+            throw error;
+          }
+
+          // 并发场景：另一个回调抢先绑定了同一个 openid，撤销刚建的账号并沿用已有绑定。
+          await this.prisma.user
+            .delete({ where: { id: user.id } })
+            .catch(() => undefined);
+          const existing = await this.prisma.qqConnectBinding.findUnique({
+            where: { openId: input.openId },
+          });
+          const boundUser = existing
+            ? await this.prisma.user.findUnique({ where: { id: existing.userId } })
+            : null;
+
+          if (boundUser && boundUser.status !== 'Deleted') {
+            return { userId: boundUser.id, status: boundUser.status };
+          }
+
+          throw error;
+        }
+
+        await this.eventBus.publish({
+          type: 'UserRegistrationSubmitted',
+          eventId: randomUUID(),
+          occurredAt: new Date().toISOString(),
+          actorType: 'user',
+          actorId: user.id,
+          payload: {
+            userId: user.id,
+            username: user.username,
+            email: user.email,
+            reviewInfo,
+            registrationIp,
+            ipRegion: registrationIpRegion,
+            reviewMode: 'admin_review',
+          },
+        });
+
+        return { userId: user.id, status: user.status };
+      } catch (error) {
+        if (!isUniqueViolation(error) || attempt === 4) {
+          throw error;
+        }
+
+        if (createdUserId) {
+          throw error;
+        }
+      }
+    }
+
+    throw new Error('多次尝试后仍无法创建 QQ 登录账户。');
+  }
+
+  async readBinding(userId: string): Promise<{
+    binding: {
+      nickname: string | null;
+      avatarUrl: string | null;
+      createdAt: string;
+      lastLoginAt: string | null;
+    } | null;
+  }> {
+    const binding = await this.prisma.qqConnectBinding.findFirst({
+      where: { userId },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    if (!binding) {
+      return { binding: null };
+    }
+
+    return {
+      binding: {
+        nickname: binding.nickname,
+        avatarUrl: binding.avatarUrl,
+        createdAt: binding.createdAt.toISOString(),
+        lastLoginAt: binding.lastLoginAt?.toISOString() ?? null,
+      },
+    };
+  }
+
+  async unlinkBinding(userId: string): Promise<{ unlinked: boolean }> {
+    const result = await this.prisma.qqConnectBinding.deleteMany({ where: { userId } });
+
+    return { unlinked: result.count > 0 };
   }
 
   private async exchangeAuthorizationCode(
@@ -358,6 +513,30 @@ export class QqConnectService {
       },
     });
   }
+}
+
+function createQqUsername(nickname: string | null): string {
+  const sanitized = (nickname ?? '')
+    .replace(/[^\p{L}\p{N}_-]/gu, '')
+    .slice(0, 16);
+  const prefix = sanitized.length >= 2 ? sanitized : 'QQ用户';
+
+  return `${prefix}_${randomBytes(2).toString('hex')}`;
+}
+
+function createQqEmail(): string {
+  // ldpass.local 是不可投递的占位域名，避免把用户引到一个并不存在的邮箱。
+  return `qq-${randomBytes(8).toString('hex')}@ldpass.local`;
+}
+
+function toIpRegionJson(region: IpRegion): Prisma.InputJsonObject {
+  return {
+    source: region.source,
+    ...(region.country ? { country: region.country } : {}),
+    ...(region.provinceOrState ? { provinceOrState: region.provinceOrState } : {}),
+    ...(region.city ? { city: region.city } : {}),
+    ...(region.address ? { address: region.address } : {}),
+  };
 }
 
 /**
