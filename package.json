@@ -19,6 +19,7 @@
     "test:qq-link": "pnpm --filter @ldpass/api test:qq-link",
     "test:admin-tokens": "pnpm --filter @ldpass/api test:admin-tokens",
     "test:admin-activity": "pnpm --filter @ldpass/api test:admin-activity",
+    "test:ldbuild": "pnpm --filter @ldpass/api test:ldbuild",
     "test:ops-notify": "node scripts/ops-notify.test.mjs"
   },
   "devDependencies": {

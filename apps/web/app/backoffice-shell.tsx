@@ -12,6 +12,7 @@ const adminNavItems = [
   { href: '/admin/users', label: '用户', icon: 'group' },
   { href: '/admin/api-tokens', label: '管理员 Token', icon: 'key' },
   { href: '/admin/qq-bindings', label: 'QQ 绑定', icon: 'link' },
+  { href: '/admin/ldbuild', label: 'MCP 授权', icon: 'smart_toy' },
   { href: '/admin/providers', label: '发卡方', icon: 'storefront' },
   { href: '/admin/pass-templates', label: '卡面模板', icon: 'approval' },
   { href: '/admin/card-template-variants', label: '模板变体', icon: 'dashboard_customize' },
@@ -38,10 +39,10 @@ const providerNavItems = [
 ];
 
 const adminNavGroups = [
-  { label: '身份', items: adminNavItems.slice(1, 4) },
-  { label: '卡券', items: adminNavItems.slice(4, 10) },
-  { label: '治理', items: adminNavItems.slice(10, 12) },
-  { label: '平台', items: adminNavItems.slice(12) },
+  { label: '身份', items: adminNavItems.slice(1, 5) },
+  { label: '卡券', items: adminNavItems.slice(5, 11) },
+  { label: '治理', items: adminNavItems.slice(11, 13) },
+  { label: '平台', items: adminNavItems.slice(13) },
 ];
 
 const providerNavGroups = [

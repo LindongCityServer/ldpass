@@ -34,6 +34,19 @@ enum UserRole {
   super_admin
 }
 
+// ldbuild MCP 档位：与 UserRole 完全解耦，管理员在后台单独授予。
+enum LdbuildTier {
+  reader
+  builder
+  operator
+  admin
+}
+
+enum LdbuildGrantStatus {
+  active
+  suspended
+}
+
 enum DeviceSystem {
   android
   ios
@@ -326,6 +339,8 @@ model User {
   qqConnectBindings     QqConnectBinding[]
   adminApiTokens        AdminApiToken[]
   accessKeys            AccessKey[]
+  ldbuildGrant          LdbuildGrant?
+  ldbuildTokens         LdbuildToken[]
 
   @@index([status, createdAt])
   @@index([role, status])
@@ -351,6 +366,45 @@ model AdminApiToken {
 
   @@index([ownerUserId, createdAt])
   @@index([revokedAt, expiresAt])
+}
+
+// ldbuild MCP 授权真源：一个用户最多一条，档位与 XUID 由管理员配置。
+model LdbuildGrant {
+  id             String             @id @default(uuid())
+  userId         String             @unique
+  tier           LdbuildTier        @default(reader)
+  status         LdbuildGrantStatus @default(active)
+  xuid           String?            @unique
+  xuidVerifiedAt DateTime?
+  note           String             @default("")
+  createdById    String
+  updatedById    String
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, tier])
+}
+
+// ldbuild MCP 令牌：明文只在签发响应返回一次，数据库只保存 SHA-256 与展示前缀。
+model LdbuildToken {
+  id          String    @id @default(uuid())
+  keyId       String    @unique
+  tokenPrefix String
+  tokenHash   String    @unique
+  ownerUserId String
+  name        String
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  revokedById String?
+  lastUsedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  owner User @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+
+  @@index([ownerUserId, revokedAt, expiresAt])
 }
 
 model AuthSession {

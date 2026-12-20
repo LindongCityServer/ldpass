@@ -33,8 +33,25 @@ export async function postJson<TResponse>(
   body?: unknown,
   options: ApiRequestOptions = {},
 ): Promise<TResponse> {
+  return sendJson<TResponse>('POST', url, body, options);
+}
+
+export async function putJson<TResponse>(
+  url: string,
+  body?: unknown,
+  options: ApiRequestOptions = {},
+): Promise<TResponse> {
+  return sendJson<TResponse>('PUT', url, body, options);
+}
+
+async function sendJson<TResponse>(
+  method: 'POST' | 'PUT',
+  url: string,
+  body: unknown,
+  options: ApiRequestOptions,
+): Promise<TResponse> {
   const init: RequestInit = {
-    method: 'POST',
+    method,
     headers: {
       'Content-Type': 'application/json',
     },

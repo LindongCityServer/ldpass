@@ -28,6 +28,11 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
               home
             </span>
           </a>
+          <a className="icon-button" href="/account/mcp" aria-label="MCP 令牌" title="MCP 令牌">
+            <span className="material-symbols-rounded" aria-hidden="true">
+              smart_toy
+            </span>
+          </a>
           <ThemeSettings />
         </nav>
       </header>

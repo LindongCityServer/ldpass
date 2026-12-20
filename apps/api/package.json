@@ -18,7 +18,8 @@
     "typecheck": "tsc -b tsconfig.json",
     "test:qq-link": "pnpm --filter @ldpass/database db:generate && pnpm build && node test/qq-link.e2e.test.mjs",
     "test:admin-tokens": "pnpm --filter @ldpass/database db:generate && pnpm build && node test/admin-tokens.e2e.test.mjs",
-    "test:admin-activity": "pnpm --filter @ldpass/database db:generate && pnpm build && node test/admin-activity.e2e.test.mjs"
+    "test:admin-activity": "pnpm --filter @ldpass/database db:generate && pnpm build && node test/admin-activity.e2e.test.mjs",
+    "test:ldbuild": "pnpm --filter @ldpass/database db:generate && pnpm build && node test/ldbuild.e2e.test.mjs"
   },
   "dependencies": {
     "@ldpass/contracts": "workspace:*",

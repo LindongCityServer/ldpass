@@ -10,6 +10,7 @@ import { HealthModule } from './modules/health/health.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { IssuingModule } from './modules/issuing/issuing.module.js';
 import { LedgerModule } from './modules/ledger/ledger.module.js';
+import { LdbuildModule } from './modules/ldbuild/ldbuild.module.js';
 import { LegalModule } from './modules/legal/legal.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { PassTemplatesModule } from './modules/pass-templates/pass-templates.module.js';
@@ -36,6 +37,7 @@ import { EventBusModule } from './shared/event-bus/event-bus.module.js';
     IdentityModule,
     ActionLinksModule,
     WalletModule,
+    LdbuildModule,
     ProvidersModule,
     QqLinksModule,
     QqConnectModule,
