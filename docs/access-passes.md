@@ -4,7 +4,7 @@
 
 ## 配置
 
-1. 备份目标库，在独立副本核对 [Prisma 模型](../packages/database/prisma/schema.prisma) 变更：新增 `AccessKey` 表、`AddPassToken.recipientUserId` 和 `access` 权益类型。按仓库的 `db:push` 流程同步结构、重新生成客户端并构建 API 和 Web。不要用联调库替换现有库。
+1. 备份目标库，在独立副本核对 [Prisma 模型](../packages/database/prisma/schema.prisma) 变更：新增 `AccessKey` 表、`AddPassToken.recipientUserId` 和 `access` 权益类型。独立包使用包根 `deploy-start.cmd` 或 `node deploy-start.mjs` 自动同步，无需重新构建。仅源码部署需要按仓库的 `db:push` 流程同步结构、重新生成客户端并构建 API 和 Web。不要用联调库替换现有库。
 2. 仅在临东通与可信网关配置相同的 `LDPASS_ACCESS_SECRET`，例如随机生成 32 字节后转成十六进制。要求 32–256 个可见 ASCII 字符，不复用会话、发卡方、QQ 或网关原有密钥。轮换时在临东通临时保留 `LDPASS_ACCESS_SECRET_PREVIOUS`，待网关切换后清空。未配置时内部验证返回 503。不要在浏览器、命令行或日志中暴露服务密钥，代理也不要记录 Authorization 和请求体。
 3. 通过临东营造官方发卡方创建两张「证件/钥匙」模板，权益为「访问资格」。施工证勾选服务器账号验证。审批启用后记录发卡方 UUID 和模板 UUID（不是版本 ID）。配置网关 `LDPASS_BASE_URL`（HTTPS，仅回环开发可用 HTTP）和 `LDPASS_ROLE_MAP`。将以下示例 UUID 替换为实际值：
 

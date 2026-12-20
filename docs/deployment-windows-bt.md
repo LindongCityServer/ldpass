@@ -1,6 +1,12 @@
 # Windows Server + 宝塔面板部署草案
 
-本文档用于记录临东通第一阶段的部署方式。当前目标是 Windows Server、宝塔面板、Nginx 反向代理、Windows 原生进程、SQLite 本地数据库文件。
+## 使用 0.4.0 独立部署包
+
+使用 Windows x64 和 Node.js 24.x。先按包根 `README.md` 的升级清单停服、备份和核对 `.env`，将宝塔守护的工作目录切到新包根，启动 `deploy-start.cmd`（默认 `C:\node-v24\node.exe`，可用 `LDPASS_NODE24` 指定）。不要同时守护旧进程，也不要跳过首次数据库同步；本版会补齐访问密钥、定向领取、QQ 快速绑定和管理员 Token 相关结构。确认 `http://127.0.0.1:3200/api/health` 返回 `ok: true` 后再切入流量。
+
+网关、机器人和通知均按需启用，详见包内 `docs/access-passes.md`、`docs/qq-bot-quick-link.md`、`docs/ops-notify.md` 和 `docs/admin-activity-notify.md`。数据库、通知队列及各自父目录应允许守护进程账号读写。回滚见包根 `MIGRATION.md`。
+
+**下文的 pnpm、构建和脚本命令仅适用于源码部署，独立包无需执行。**
 
 ## 1. 服务器组件
 

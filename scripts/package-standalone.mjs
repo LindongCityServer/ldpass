@@ -113,6 +113,11 @@ copyFile(
   resolve(repoRoot, 'docs/qq-connect-login.md'),
   resolve(packageDir, 'docs/qq-connect-login.md'),
 );
+copyFile(resolve(repoRoot, 'docs/access-passes.md'), resolve(packageDir, 'docs/access-passes.md'));
+copyFile(
+  resolve(repoRoot, 'docs/qq-bot-quick-link.md'),
+  resolve(packageDir, 'docs/qq-bot-quick-link.md'),
+);
 logStep('复制 trace 依赖');
 copyTracedFiles();
 logStep('复制运行时 npm 包');
@@ -352,6 +357,8 @@ function writePackageMetadata() {
           userStatusPermissions: 'docs/user-status-permissions.md',
           qqLinkIntegration: 'docs/qq-link-integration.md',
           qqConnectLogin: 'docs/qq-connect-login.md',
+          qqBotQuickLink: 'docs/qq-bot-quick-link.md',
+          accessPasses: 'docs/access-passes.md',
         },
       },
       null,

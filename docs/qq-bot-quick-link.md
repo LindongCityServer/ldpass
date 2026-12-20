@@ -8,7 +8,7 @@
 2. 用多个已知 QQ 账号分别进行网站 QQ 登录、机器人私聊和群聊。在受控环境比对 `author.union_openid` 与 `QqConnectBinding.openId`，确认同账号一致、不同账号隔离。只开放验证过的场景。
 3. 检查历史 QQ 登录绑定是否都来自当前互联 AppID。现有登录绑定表没有记录来源 AppID，曾更换 AppID 的部署需要先核实或让用户重新授权。
 4. 将 `QQ_BOT_VERIFIED_CONNECT_APP_ID` 配置为与 `QQ_CONNECT_APP_ID` 相同的互联 AppID，并保持 QQ 互联配置有效。留空关闭快速绑定。
-5. 更新数据库结构，重新生成 Prisma 客户端并构建 API。新增表 `QqBotQuickLinkRequest` 保存短期请求，与网页绑定令牌分开。
+5. 启用前用 `deploy-start.cmd` 或 `node deploy-start.mjs` 同步数据库结构。新增表 `QqBotQuickLinkRequest` 保存短期请求，与网页绑定令牌分开。仅源码部署需要另行生成 Prisma 客户端并构建 API。
 
 `union_openid` 与 QQ 互联的 `unionid` 分开处理。快速绑定只精确匹配登录绑定的 `openId`，不会创建用户或登录会话。
 

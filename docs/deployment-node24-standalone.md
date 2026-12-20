@@ -2,6 +2,26 @@
 
 本文档适用于 `pnpm package:standalone` 生成的 `dist/ldpass-node24` 独立包。服务器只需要已安装的 Node.js v24，不需要安装 pnpm 或 NestJS。Windows 服务器部署时直接调用包内 `deploy-start.cmd`，它会固定使用 `C:\node-v24\node.exe` 启动 `deploy-start.mjs`，准备运行目录并监听 `0.0.0.0:3200`。
 
+## 0.4.0 升级必读（从 0.3.x 升级）
+
+**必须同步数据库；没有新增的全站必填密钥。** 本包包含构建平台的原生依赖，Windows x64 产物请用 Windows x64 + Node.js 24.x。Linux 请在目标平台重新打包。独立包已含 Prisma CLI 和客户端，无需在服务器安装依赖或重新构建。
+
+1. 停止旧进程和自动拉起任务。把原 `.env`、SQLite 主库及存在的 `-wal`、`-shm` 一起备份到发布目录之外，保留旧包、上传数据和通知状态目录。先用副本演练；确认运行账号对数据库文件及其父目录有读写权限。
+2. 解压到新目录，沿用原 `.env` 和密钥，逐项对照 `.env.example`，不要用示例文件覆盖旧配置。确认 `DATABASE_URL` 指向原库，`PROJECT_DATA_PATH` 指向原数据目录。首次升级不要设置 `LDPASS_SKIP_DB_PUSH=true`。
+3. 在包根目录执行 `deploy-start.cmd` 或 `node deploy-start.mjs`，不要直接执行 `start.mjs`。启动前会用 `prisma db push` 补齐 `AccessKey`、`QqBotQuickLinkRequest`、`AdminApiToken`（如尚未创建）、`AddPassToken.recipientUserId` 和相关索引；新版支持 `access` 权益。同步失败先停下排查，禁止强制重置或接受数据丢失。
+4. 确认 `http://127.0.0.1:3200/api/health` 返回 `ok: true`，抽查旧账号登录、历史卡券和管理员后台。首次 QQ 登录可能新建待审核账号，检查审核流程。上线前在 `/admin/legal` 核对服务协议及隐私政策，补齐默认草案中的【】占位信息；数据库中已保存的文本不会被新默认值覆盖。
+
+### 按需启用的功能
+
+以下路径均相对于独立包根目录。未接入的功能保持关闭或留空即可。
+
+- **数字访问凭证**：临东通和可信网关使用同一份独立的 `LDPASS_ACCESS_SECRET`（32–256 个非空格可见 ASCII 字符，建议 32 个随机字节转十六进制），仅轮换时临时设置 `LDPASS_ACCESS_SECRET_PREVIOUS`。未配置时内部验证返回 503。网关侧配置 HTTPS `LDPASS_BASE_URL` 和按发卡方、模板 UUID 配对的 `LDPASS_ROLE_MAP`。只允许可信网关访问 `/api/internal/access/*`，转发 `Authorization`，不要记录鉴权头或请求体。按 `docs/access-passes.md` 验证定向领证、只读限制及撤销。
+- **QQ 机器人快速绑定**：默认 `QQ_BOT_VERIFIED_CONNECT_APP_ID` 留空，原网页绑定可继续使用。先配置 QQ 互联和 `QQ_BOT_LINK_SECRET`，按 `docs/qq-bot-quick-link.md` 核验历史绑定、私聊/群聊 `union_openid` 与网站 `openid` 的对应关系，确认机器人支持二次确认后才填入与 `QQ_CONNECT_APP_ID` 相同的值。不要用 `unionid` 替代。
+- **管理员接口**：生产保持 `LDPASS_LOCAL_DEV_ADMIN_LOGIN=0`，无需配置本机校验地址。优先在 `/admin/api-tokens` 创建个人 Token；`LDPASS_ADMIN_API_TOKEN` 等同超级管理员，默认留空，仅在需要引导时临时设置独立随机值（至少 24 字符）。详见 `docs/backoffice-login-guide.md`。
+- **两类通知**：发布提醒用 `YCT_OPS_NOTIFY_*`，后台动态用 `YCT_QQ_BOT_ADMIN_ACTIVITY_*`，各自配置 URL 和对应 Token 或 Token 文件。建议把 `LDPASS_OPS_STATE_DIR`、`LDPASS_ADMIN_ACTIVITY_STATE_DIR` 指到发布目录外不同的可写绝对路径，迁移旧状态和待发送队列。两者互不替代，分别按下文和 `docs/ops-notify.md`、`docs/admin-activity-notify.md` 验收。
+
+回滚前停止写入，保留故障现场，核对升级后新增数据，再成套恢复旧包、旧库和原配置。不要直接让旧程序对新库执行结构同步。详见包根目录 `MIGRATION.md`。
+
 ## 构建打包
 
 在开发机或 CI 的仓库根目录执行：

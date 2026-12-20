@@ -2,10 +2,16 @@
 
 本文档面向已经上线、需要升级部署包或轮换密钥的场景。首次部署请看 `README.md`。
 
+## 0.4.0 迁移检查点
+
+- 从 0.3.x 升级时，即使不开启访问凭证和 QQ 快速绑定，也要运行新版 `deploy-start` 的结构同步。切勿直接用 `start.mjs` 首启或跳过 `db push`。先在隔离副本演练，并关闭副本上的外发通知和 Webhook。
+- 核对 `AccessKey`、`QqBotQuickLinkRequest`、`AdminApiToken` 三张表及 `AddPassToken.recipientUserId` 可空列。已有管理员 Token 表无需重建，旧领取码无需手工回填。对照包根 `README.md` 的「0.4.0 升级必读」配置访问网关、QQ 机器人及通知；这些外部服务不是基础启动依赖。
+- 保留 `.ldpass-ops` 和 `apps/web/.ldpass-admin-activity`，或其自定义状态目录。切换后核对健康检查、旧用户和卡券、通知队列及已启用的外部服务。回滚需要恢复匹配的数据库快照，恢复前先核对并处理切换后的新增写入，避免丢失新数据或恢复已撤销的凭证。
+
 ## 1. 升级前准备
 
 1. 停止服务，避免 SQLite 在复制过程中仍有写入。
-2. 备份 `data/ldpass.sqlite` 和当前 `.env` 到部署目录之外。
+2. 备份实际 `DATABASE_URL` 对应的 SQLite 主库、存在的 `-wal`、`-shm` 文件和当前 `.env` 到部署目录之外。
 3. 记录当前 `.env` 中 `PASSWORD_PEPPER`、`PIN_PEPPER`、`PROVIDER_API_KEY_SECRET`、`WEBHOOK_SECRET_ENCRYPTION_KEY` 的原值，迁移过程需要用到。
 
 ### 不要随意修改 `DATABASE_URL`
@@ -26,7 +32,7 @@ DATABASE_URL="file:./data/ldpass.sqlite"
 ## 2. 替换部署包
 
 1. 解压新部署包到临时目录。
-2. 保留旧目录中的 `.env` 和 `data/`，用新包中的代码文件覆盖其余内容。
+2. 将原 `.env` 复制到新目录，接入原 `data/` 和通知状态目录。保留旧目录供回滚，不要混用新旧代码或依赖。
 3. 执行 `deploy-start.cmd`（Windows）或 `node deploy-start.mjs`。
 
 启动脚本会先校验密钥配置，再执行 `prisma db push` 同步数据库结构。
