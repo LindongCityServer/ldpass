@@ -27,13 +27,7 @@ function member(user: {
   serverAccountVerified: boolean;
   serverAccountName: string | null;
 }) {
-  const ids = (process.env.LINDONG_CLIENT_MEMBERS || '').split(',').map((x) => x.trim());
-  if (
-    user.status !== 'Active' ||
-    !user.serverAccountVerified ||
-    !user.serverAccountName ||
-    !ids.includes(user.id)
-  )
+  if (user.status !== 'Active' || !user.serverAccountVerified || !user.serverAccountName?.trim())
     deny();
   return user.serverAccountName;
 }
