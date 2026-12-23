@@ -89,6 +89,9 @@ export type LegalDocumentKey = 'terms' | 'privacy' | 'provider_agreement';
 export type PlatformNoticeTone = 'info' | 'warning' | 'critical';
 
 export type ProviderApiKeyScope =
+  | 'game:link'
+  | 'game:passes'
+  | 'game:claim' | 'game:use' | 'game:orders'
   | 'add_pass_token:create'
   | 'add_pass_token:batch_create'
   | 'add_pass_token:read'

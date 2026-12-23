@@ -6,6 +6,9 @@ import { BackofficeTopbarPageActions } from '../../backoffice-shell';
 
 type ProviderApiKeyScope =
   | 'add_pass_token:create'
+  | 'game:link'
+  | 'game:passes'
+  | 'game:claim' | 'game:use' | 'game:orders'
   | 'add_pass_token:batch_create'
   | 'add_pass_token:read'
   | 'add_pass_token:revoke'
@@ -78,6 +81,9 @@ interface ProviderApiKeyChangeRequest {
 }
 
 const scopeLabels: Record<ProviderApiKeyScope, string> = {
+  'game:link': '游戏账号绑定',
+  'game:claim':'游戏领卡','game:use':'游戏核销申请','game:orders':'游戏订单查询',
+  'game:passes': '游戏已授权卡券只读',
   'add_pass_token:create': '生成单个领取码',
   'add_pass_token:batch_create': '批量生成领取码',
   'add_pass_token:read': '读取领取码',

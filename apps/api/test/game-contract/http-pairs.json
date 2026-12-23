@@ -1,0 +1,1325 @@
+{
+  "clockUnix": 1797987600,
+  "examples": [
+    {
+      "id": "W01",
+      "operationId": "startBinding",
+      "precondition": "sample",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/link-challenges",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "demo-1",
+          "X-LDPass-Signature": "v1=JY4Lq36b67wI22dcCktjVsYcWu-HVoaObMiJMbKMdVI"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "challengeId": "00000000-0000-4000-8000-000000000002",
+          "xuid": "9007199254740993",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "confirmUrl": "https://wallet.example.invalid/bind#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W02",
+      "operationId": "readBinding",
+      "precondition": "sample",
+      "request": {
+        "method": "GET",
+        "path": "/api/internal/game/link-challenges/00000000-0000-4000-8000-000000000002",
+        "headers": {
+          "Authorization": "Bearer demo-only"
+        },
+        "rawBody": ""
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "challengeId": "00000000-0000-4000-8000-000000000002",
+          "xuid": "9007199254740993",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "status": "PENDING"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W03",
+      "operationId": "confirmBinding",
+      "precondition": "sample",
+      "request": {
+        "method": "POST",
+        "path": "/api/wallet/game-links/00000000-0000-4000-8000-000000000002/confirm",
+        "headers": {
+          "Cookie": "ldpass_session=demo-only",
+          "Origin": "https://wallet.example.invalid",
+          "Content-Type": "application/json"
+        },
+        "rawBody": "{\"token\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "challengeId": "00000000-0000-4000-8000-000000000002",
+          "xuid": "9007199254740993",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "status": "BOUND"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W04",
+      "operationId": "readBinding",
+      "precondition": "sample",
+      "request": {
+        "method": "GET",
+        "path": "/api/internal/game/link-challenges/00000000-0000-4000-8000-000000000002",
+        "headers": {
+          "Authorization": "Bearer demo-only"
+        },
+        "rawBody": ""
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "challengeId": "00000000-0000-4000-8000-000000000002",
+          "xuid": "9007199254740993",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "status": "BOUND"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W05",
+      "operationId": "readWallet",
+      "precondition": "sample",
+      "request": {
+        "method": "GET",
+        "path": "/api/internal/game/players/9007199254740993/passes",
+        "headers": {
+          "Authorization": "Bearer demo-only"
+        },
+        "rawBody": ""
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "xuid": "9007199254740993",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "passes": [
+            {
+              "passId": "00000000-0000-4000-8000-000000000004",
+              "title": "示例卡",
+              "benefitType": "points",
+              "balanceValue": "10",
+              "frozenValue": "1",
+              "expiresAt": null,
+              "status": "Active"
+            }
+          ]
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W06",
+      "operationId": "createClaim",
+      "precondition": "sample",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/claim-links",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "demo-6",
+          "X-LDPass-Signature": "v1=jT0NI9VvlQqehjww4yQ5k_fFqjH4Nw_Ff2GA1UheiVs"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"templateId\":\"00000000-0000-4000-8000-000000000008\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "tokenId": "00000000-0000-4000-8000-000000000009",
+          "claimUrl": "https://wallet.example.invalid/claim#demo",
+          "expiresAt": "2026-12-23T01:05:00Z"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W07",
+      "operationId": "createOrder",
+      "precondition": "sample",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "xuid": "9007199254740993",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "externalOrderId": "00000000-0000-4000-8000-000000000003",
+          "targetPassId": "00000000-0000-4000-8000-000000000004",
+          "requestedValue": "2",
+          "instanceId": "00000000-0000-4000-8000-000000000005",
+          "providerId": "00000000-0000-4000-8000-000000000006",
+          "actionLinkId": "00000000-0000-4000-8000-000000000007",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "status": "PENDING",
+          "revision": 1,
+          "confirmUrl": "https://wallet.example.invalid/use#demo"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W08",
+      "operationId": "readOrder",
+      "precondition": "sample",
+      "request": {
+        "method": "GET",
+        "path": "/api/internal/game/orders/00000000-0000-4000-8000-000000000003",
+        "headers": {
+          "Authorization": "Bearer demo-only"
+        },
+        "rawBody": ""
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "xuid": "9007199254740993",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "externalOrderId": "00000000-0000-4000-8000-000000000003",
+          "targetPassId": "00000000-0000-4000-8000-000000000004",
+          "requestedValue": "2",
+          "instanceId": "00000000-0000-4000-8000-000000000005",
+          "providerId": "00000000-0000-4000-8000-000000000006",
+          "actionLinkId": "00000000-0000-4000-8000-000000000007",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "status": "PENDING",
+          "revision": 1,
+          "redemptionRequestId": null
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": false
+    },
+    {
+      "id": "W09",
+      "operationId": "readOrder",
+      "precondition": "sample",
+      "request": {
+        "method": "GET",
+        "path": "/api/internal/game/orders/00000000-0000-4000-8000-000000000003",
+        "headers": {
+          "Authorization": "Bearer demo-only"
+        },
+        "rawBody": ""
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "xuid": "9007199254740993",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "externalOrderId": "00000000-0000-4000-8000-000000000003",
+          "targetPassId": "00000000-0000-4000-8000-000000000004",
+          "requestedValue": "2",
+          "instanceId": "00000000-0000-4000-8000-000000000005",
+          "providerId": "00000000-0000-4000-8000-000000000006",
+          "actionLinkId": "00000000-0000-4000-8000-000000000007",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "status": "PROCESSING",
+          "revision": 2,
+          "redemptionRequestId": "00000000-0000-4000-8000-000000000010"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": false
+    },
+    {
+      "id": "W10",
+      "operationId": "readOrder",
+      "precondition": "sample",
+      "request": {
+        "method": "GET",
+        "path": "/api/internal/game/orders/00000000-0000-4000-8000-000000000003",
+        "headers": {
+          "Authorization": "Bearer demo-only"
+        },
+        "rawBody": ""
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "xuid": "9007199254740993",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "externalOrderId": "00000000-0000-4000-8000-000000000003",
+          "targetPassId": "00000000-0000-4000-8000-000000000004",
+          "requestedValue": "2",
+          "instanceId": "00000000-0000-4000-8000-000000000005",
+          "providerId": "00000000-0000-4000-8000-000000000006",
+          "actionLinkId": "00000000-0000-4000-8000-000000000007",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "status": "SUCCEEDED",
+          "revision": 3,
+          "redemptionRequestId": "00000000-0000-4000-8000-000000000010"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": true
+    },
+    {
+      "id": "W11",
+      "operationId": "readOrder",
+      "precondition": "sample",
+      "request": {
+        "method": "GET",
+        "path": "/api/internal/game/orders/00000000-0000-4000-8000-000000000003",
+        "headers": {
+          "Authorization": "Bearer demo-only"
+        },
+        "rawBody": ""
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "xuid": "9007199254740993",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "externalOrderId": "00000000-0000-4000-8000-000000000003",
+          "targetPassId": "00000000-0000-4000-8000-000000000004",
+          "requestedValue": "2",
+          "instanceId": "00000000-0000-4000-8000-000000000005",
+          "providerId": "00000000-0000-4000-8000-000000000006",
+          "actionLinkId": "00000000-0000-4000-8000-000000000007",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "status": "REVERSED",
+          "revision": 4,
+          "redemptionRequestId": "00000000-0000-4000-8000-000000000010"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": false
+    },
+    {
+      "id": "W12",
+      "operationId": "readOrder",
+      "precondition": "sample",
+      "request": {
+        "method": "GET",
+        "path": "/api/internal/game/orders/00000000-0000-4000-8000-000000000003",
+        "headers": {
+          "Authorization": "Bearer demo-only"
+        },
+        "rawBody": ""
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "xuid": "9007199254740993",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "externalOrderId": "00000000-0000-4000-8000-000000000003",
+          "targetPassId": "00000000-0000-4000-8000-000000000004",
+          "requestedValue": "2",
+          "instanceId": "00000000-0000-4000-8000-000000000005",
+          "providerId": "00000000-0000-4000-8000-000000000006",
+          "actionLinkId": "00000000-0000-4000-8000-000000000007",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "status": "EXPIRED",
+          "revision": 5,
+          "redemptionRequestId": null
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": false
+    },
+    {
+      "id": "W13",
+      "operationId": "readOrder",
+      "precondition": "sample",
+      "request": {
+        "method": "GET",
+        "path": "/api/internal/game/orders/00000000-0000-4000-8000-000000000003",
+        "headers": {
+          "Authorization": "Bearer demo-only"
+        },
+        "rawBody": ""
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "xuid": "9007199254740993",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "externalOrderId": "00000000-0000-4000-8000-000000000003",
+          "targetPassId": "00000000-0000-4000-8000-000000000004",
+          "requestedValue": "2",
+          "instanceId": "00000000-0000-4000-8000-000000000005",
+          "providerId": "00000000-0000-4000-8000-000000000006",
+          "actionLinkId": "00000000-0000-4000-8000-000000000007",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "status": "CANCELLED",
+          "revision": 6,
+          "redemptionRequestId": null
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": false
+    },
+    {
+      "id": "W14",
+      "operationId": "readOrder",
+      "precondition": "sample",
+      "request": {
+        "method": "GET",
+        "path": "/api/internal/game/orders/00000000-0000-4000-8000-000000000003",
+        "headers": {
+          "Authorization": "Bearer demo-only"
+        },
+        "rawBody": ""
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "xuid": "9007199254740993",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "externalOrderId": "00000000-0000-4000-8000-000000000003",
+          "targetPassId": "00000000-0000-4000-8000-000000000004",
+          "requestedValue": "2",
+          "instanceId": "00000000-0000-4000-8000-000000000005",
+          "providerId": "00000000-0000-4000-8000-000000000006",
+          "actionLinkId": "00000000-0000-4000-8000-000000000007",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "status": "FAILED",
+          "revision": 7,
+          "redemptionRequestId": null
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": false
+    },
+    {
+      "id": "W15",
+      "operationId": "readOrder",
+      "precondition": "sample",
+      "request": {
+        "method": "GET",
+        "path": "/api/internal/game/orders/00000000-0000-4000-8000-000000000003",
+        "headers": {
+          "Authorization": "Bearer demo-only"
+        },
+        "rawBody": ""
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "xuid": "9007199254740993",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "externalOrderId": "00000000-0000-4000-8000-000000000003",
+          "targetPassId": "00000000-0000-4000-8000-000000000004",
+          "requestedValue": "2",
+          "instanceId": "00000000-0000-4000-8000-000000000005",
+          "providerId": "00000000-0000-4000-8000-000000000006",
+          "actionLinkId": "00000000-0000-4000-8000-000000000007",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "status": "REVIEW",
+          "revision": 8,
+          "redemptionRequestId": null
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": false
+    },
+    {
+      "id": "W16",
+      "operationId": "createOrder",
+      "precondition": "INVALID_REQUEST",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "INVALID_REQUEST",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W17",
+      "operationId": "createOrder",
+      "precondition": "STALE_TIMESTAMP",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987299",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=4ad6H2Dj-D-HO2dm1CQJiAqnMXSrJ1n-6xFGWCj65zg"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "STALE_TIMESTAMP",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W18",
+      "operationId": "createOrder",
+      "precondition": "UNAUTHENTICATED",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "UNAUTHENTICATED",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W19",
+      "operationId": "createOrder",
+      "precondition": "BAD_SIGNATURE",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=AXXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "BAD_SIGNATURE",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W20",
+      "operationId": "createOrder",
+      "precondition": "SCOPE_DENIED",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "SCOPE_DENIED",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W21",
+      "operationId": "createOrder",
+      "precondition": "INSTANCE_DISABLED",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "INSTANCE_DISABLED",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W22",
+      "operationId": "createOrder",
+      "precondition": "ACCOUNT_INACTIVE",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "ACCOUNT_INACTIVE",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W23",
+      "operationId": "createOrder",
+      "precondition": "NOT_BOUND",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "NOT_BOUND",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W24",
+      "operationId": "createOrder",
+      "precondition": "BINDING_CHANGED",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "BINDING_CHANGED",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W25",
+      "operationId": "createOrder",
+      "precondition": "WRONG_OWNER",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "WRONG_OWNER",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W26",
+      "operationId": "createOrder",
+      "precondition": "NOT_FOUND",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "NOT_FOUND",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W27",
+      "operationId": "createOrder",
+      "precondition": "KEY_MISMATCH",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "KEY_MISMATCH",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W28",
+      "operationId": "createOrder",
+      "precondition": "IN_PROGRESS",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "IN_PROGRESS",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W29",
+      "operationId": "confirmBinding",
+      "precondition": "ALREADY_BOUND",
+      "request": {
+        "method": "POST",
+        "path": "/api/wallet/game-links/00000000-0000-4000-8000-000000000002/confirm",
+        "headers": {
+          "Cookie": "ldpass_session=demo-only",
+          "Origin": "https://wallet.example.invalid",
+          "Content-Type": "application/json"
+        },
+        "rawBody": "{\"token\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "ALREADY_BOUND",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W30",
+      "operationId": "confirmBinding",
+      "precondition": "ALREADY_USED",
+      "request": {
+        "method": "POST",
+        "path": "/api/wallet/game-links/00000000-0000-4000-8000-000000000002/confirm",
+        "headers": {
+          "Cookie": "ldpass_session=demo-only",
+          "Origin": "https://wallet.example.invalid",
+          "Content-Type": "application/json"
+        },
+        "rawBody": "{\"token\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "ALREADY_USED",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W31",
+      "operationId": "createOrder",
+      "precondition": "ORDER_CONFLICT",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "ORDER_CONFLICT",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W32",
+      "operationId": "createOrder",
+      "precondition": "PASS_UNAVAILABLE",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "PASS_UNAVAILABLE",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W33",
+      "operationId": "confirmBinding",
+      "precondition": "EXPIRED",
+      "request": {
+        "method": "POST",
+        "path": "/api/wallet/game-links/00000000-0000-4000-8000-000000000002/confirm",
+        "headers": {
+          "Cookie": "ldpass_session=demo-only",
+          "Origin": "https://wallet.example.invalid",
+          "Content-Type": "application/json"
+        },
+        "rawBody": "{\"token\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"
+      },
+      "response": {
+        "status": 410,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "EXPIRED",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W34",
+      "operationId": "createOrder",
+      "precondition": "RATE_LIMITED",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+          "Retry-After": "5"
+        },
+        "body": {
+          "code": "RATE_LIMITED",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W35",
+      "operationId": "createOrder",
+      "precondition": "INTERNAL",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 500,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "INTERNAL",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W36",
+      "operationId": "createOrder",
+      "precondition": "UNAVAILABLE",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/orders",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "00000000-0000-4000-8000-000000000012",
+          "X-LDPass-Signature": "v1=8XXVt2Y2mcKmY9-lrb5fdIL9r_bpBlBmDv8yIdv4FuM"
+        },
+        "rawBody": "{\"xuid\":\"9007199254740993\",\"bindingId\":\"00000000-0000-4000-8000-000000000001\",\"externalOrderId\":\"00000000-0000-4000-8000-000000000003\",\"targetPassId\":\"00000000-0000-4000-8000-000000000004\",\"requestedValue\":\"2\"}"
+      },
+      "response": {
+        "status": 503,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "UNAVAILABLE",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W37",
+      "operationId": "startBinding",
+      "precondition": "INVALID_REQUEST",
+      "request": {
+        "method": "POST",
+        "path": "/api/internal/game/link-challenges",
+        "headers": {
+          "Authorization": "Bearer demo-only",
+          "Content-Type": "application/json",
+          "X-LDPass-Timestamp": "1797987600",
+          "X-LDPass-Idempotency-Key": "demo-37",
+          "X-LDPass-Signature": "v1=N1zIUJpmypTIe4ZkeAboSP2rZXdHjiwVx2JrqoYP9mg"
+        },
+        "rawBody": "{\"xuid\":9007199254740993}"
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "code": "INVALID_REQUEST",
+          "requestId": "00000000-0000-4000-8000-000000000011"
+        }
+      },
+      "rejectBody": true,
+      "rejectResponse": false,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W38",
+      "operationId": "readWallet",
+      "precondition": "sample",
+      "request": {
+        "method": "GET",
+        "path": "/api/internal/game/players/9007199254740993/passes",
+        "headers": {
+          "Authorization": "Bearer demo-only"
+        },
+        "rawBody": ""
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "xuid": "9007199254740993",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "passes": [
+            {
+              "passId": "00000000-0000-4000-8000-000000000004",
+              "title": "示例卡",
+              "benefitType": "points",
+              "balanceValue": "10",
+              "frozenValue": "1",
+              "expiresAt": null,
+              "status": "Active"
+            }
+          ],
+          "email": "test@example.invalid"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": true,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W39",
+      "operationId": "readOrder",
+      "precondition": "sample",
+      "request": {
+        "method": "GET",
+        "path": "/api/internal/game/orders/00000000-0000-4000-8000-000000000003",
+        "headers": {
+          "Authorization": "Bearer demo-only"
+        },
+        "rawBody": ""
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "xuid": "9007199254740993",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "externalOrderId": "00000000-0000-4000-8000-000000000003",
+          "targetPassId": "00000000-0000-4000-8000-000000000004",
+          "requestedValue": "2",
+          "instanceId": "00000000-0000-4000-8000-000000000005",
+          "providerId": "00000000-0000-4000-8000-000000000006",
+          "actionLinkId": "00000000-0000-4000-8000-000000000007",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "status": "SUCCEEDED",
+          "revision": 3,
+          "redemptionRequestId": null
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": true,
+      "eligibleSnapshot": null
+    },
+    {
+      "id": "W40",
+      "operationId": "readOrder",
+      "precondition": "sample",
+      "request": {
+        "method": "GET",
+        "path": "/api/internal/game/orders/00000000-0000-4000-8000-000000000003",
+        "headers": {
+          "Authorization": "Bearer demo-only"
+        },
+        "rawBody": ""
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store"
+        },
+        "body": {
+          "xuid": "9007199254740994",
+          "bindingId": "00000000-0000-4000-8000-000000000001",
+          "externalOrderId": "00000000-0000-4000-8000-000000000003",
+          "targetPassId": "00000000-0000-4000-8000-000000000004",
+          "requestedValue": "2",
+          "instanceId": "00000000-0000-4000-8000-000000000005",
+          "providerId": "00000000-0000-4000-8000-000000000006",
+          "actionLinkId": "00000000-0000-4000-8000-000000000007",
+          "expiresAt": "2026-12-23T01:05:00Z",
+          "status": "SUCCEEDED",
+          "revision": 3,
+          "redemptionRequestId": "00000000-0000-4000-8000-000000000010"
+        }
+      },
+      "rejectBody": false,
+      "rejectResponse": false,
+      "eligibleSnapshot": false
+    }
+  ]
+}

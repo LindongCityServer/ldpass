@@ -1,4 +1,5 @@
 import { Module } from '../../framework.js';
+import { GameController } from './game.controller.js';
 import { ProviderApiKeyAuthService } from './provider-api-key-auth.service.js';
 import {
   AdminProviderApiKeyChangeRequestsController,
@@ -9,7 +10,7 @@ import { ProvidersController } from './providers.controller.js';
 import { ProvidersService } from './providers.service.js';
 
 @Module({
-  controllers: [ProvidersController, ProviderApiKeysController, AdminProviderApiKeyChangeRequestsController],
+  controllers: [GameController, ProvidersController, ProviderApiKeysController, AdminProviderApiKeyChangeRequestsController],
   providers: [ProvidersService, ProviderApiKeysService, ProviderApiKeyAuthService],
   exports: [ProviderApiKeyAuthService],
 })

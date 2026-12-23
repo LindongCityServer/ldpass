@@ -1,0 +1,1181 @@
+openapi: 3.1.0
+info:
+  title: 临东通游戏一期 · 全部为建议新增
+  version: 0.1.0-draft
+servers:
+- url: https://wallet.example.invalid
+paths:
+  /api/internal/game/link-challenges:
+    post:
+      operationId: startBinding
+      parameters:
+      - name: X-LDPass-Timestamp
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]{10}$
+      - name: X-LDPass-Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 120
+      - name: X-LDPass-Signature
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^v1=[A-Za-z0-9_-]{43}$
+      responses:
+        '200':
+          description: Ticket
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ticket'
+        '400':
+          description: INVALID_REQUEST STALE_TIMESTAMP
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error400'
+        '401':
+          description: UNAUTHENTICATED BAD_SIGNATURE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error401'
+        '403':
+          description: SCOPE_DENIED INSTANCE_DISABLED ACCOUNT_INACTIVE NOT_BOUND BINDING_CHANGED
+            WRONG_OWNER
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error403'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error404'
+        '409':
+          description: KEY_MISMATCH IN_PROGRESS ALREADY_BOUND ALREADY_USED ORDER_CONFLICT
+            PASS_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error409'
+        '410':
+          description: EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error410'
+        '429':
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error429'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              required: true
+        '500':
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error500'
+        '503':
+          description: UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error503'
+      security:
+      - InstanceKey: []
+      x-required-scope: game:link
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Link'
+  /api/internal/game/link-challenges/{id}:
+    get:
+      operationId: readBinding
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Challenge
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Challenge'
+        '400':
+          description: INVALID_REQUEST STALE_TIMESTAMP
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error400'
+        '401':
+          description: UNAUTHENTICATED BAD_SIGNATURE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error401'
+        '403':
+          description: SCOPE_DENIED INSTANCE_DISABLED ACCOUNT_INACTIVE NOT_BOUND BINDING_CHANGED
+            WRONG_OWNER
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error403'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error404'
+        '409':
+          description: KEY_MISMATCH IN_PROGRESS ALREADY_BOUND ALREADY_USED ORDER_CONFLICT
+            PASS_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error409'
+        '410':
+          description: EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error410'
+        '429':
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error429'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              required: true
+        '500':
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error500'
+        '503':
+          description: UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error503'
+      security:
+      - InstanceKey: []
+      x-required-scope: game:link
+  /api/wallet/game-links/{id}/confirm:
+    post:
+      operationId: confirmBinding
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Bound
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bound'
+        '400':
+          description: INVALID_REQUEST STALE_TIMESTAMP
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error400'
+        '401':
+          description: UNAUTHENTICATED BAD_SIGNATURE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error401'
+        '403':
+          description: SCOPE_DENIED INSTANCE_DISABLED ACCOUNT_INACTIVE NOT_BOUND BINDING_CHANGED
+            WRONG_OWNER
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error403'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error404'
+        '409':
+          description: KEY_MISMATCH IN_PROGRESS ALREADY_BOUND ALREADY_USED ORDER_CONFLICT
+            PASS_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error409'
+        '410':
+          description: EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error410'
+        '429':
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error429'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              required: true
+        '500':
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error500'
+        '503':
+          description: UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error503'
+      security:
+      - Session: []
+      x-required-scope: Active
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Proof'
+  /api/internal/game/players/{xuid}/passes:
+    get:
+      operationId: readWallet
+      parameters:
+      - name: xuid
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[1-9][0-9]{0,19}$
+      responses:
+        '200':
+          description: Wallet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
+        '400':
+          description: INVALID_REQUEST STALE_TIMESTAMP
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error400'
+        '401':
+          description: UNAUTHENTICATED BAD_SIGNATURE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error401'
+        '403':
+          description: SCOPE_DENIED INSTANCE_DISABLED ACCOUNT_INACTIVE NOT_BOUND BINDING_CHANGED
+            WRONG_OWNER
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error403'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error404'
+        '409':
+          description: KEY_MISMATCH IN_PROGRESS ALREADY_BOUND ALREADY_USED ORDER_CONFLICT
+            PASS_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error409'
+        '410':
+          description: EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error410'
+        '429':
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error429'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              required: true
+        '500':
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error500'
+        '503':
+          description: UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error503'
+      security:
+      - InstanceKey: []
+      x-required-scope: game:passes
+  /api/internal/game/claim-links:
+    post:
+      operationId: createClaim
+      parameters:
+      - name: X-LDPass-Timestamp
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]{10}$
+      - name: X-LDPass-Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 120
+      - name: X-LDPass-Signature
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^v1=[A-Za-z0-9_-]{43}$
+      responses:
+        '200':
+          description: ClaimLink
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClaimLink'
+        '400':
+          description: INVALID_REQUEST STALE_TIMESTAMP
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error400'
+        '401':
+          description: UNAUTHENTICATED BAD_SIGNATURE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error401'
+        '403':
+          description: SCOPE_DENIED INSTANCE_DISABLED ACCOUNT_INACTIVE NOT_BOUND BINDING_CHANGED
+            WRONG_OWNER
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error403'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error404'
+        '409':
+          description: KEY_MISMATCH IN_PROGRESS ALREADY_BOUND ALREADY_USED ORDER_CONFLICT
+            PASS_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error409'
+        '410':
+          description: EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error410'
+        '429':
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error429'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              required: true
+        '500':
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error500'
+        '503':
+          description: UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error503'
+      security:
+      - InstanceKey: []
+      x-required-scope: game:claim
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Claim'
+  /api/internal/game/orders:
+    post:
+      operationId: createOrder
+      parameters:
+      - name: X-LDPass-Timestamp
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9]{10}$
+      - name: X-LDPass-Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 120
+      - name: X-LDPass-Signature
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^v1=[A-Za-z0-9_-]{43}$
+      responses:
+        '200':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Created'
+        '400':
+          description: INVALID_REQUEST STALE_TIMESTAMP
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error400'
+        '401':
+          description: UNAUTHENTICATED BAD_SIGNATURE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error401'
+        '403':
+          description: SCOPE_DENIED INSTANCE_DISABLED ACCOUNT_INACTIVE NOT_BOUND BINDING_CHANGED
+            WRONG_OWNER
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error403'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error404'
+        '409':
+          description: KEY_MISMATCH IN_PROGRESS ALREADY_BOUND ALREADY_USED ORDER_CONFLICT
+            PASS_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error409'
+        '410':
+          description: EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error410'
+        '429':
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error429'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              required: true
+        '500':
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error500'
+        '503':
+          description: UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error503'
+      security:
+      - InstanceKey: []
+      x-required-scope: game:use
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrder'
+  /api/internal/game/orders/{externalOrderId}:
+    get:
+      operationId: readOrder
+      parameters:
+      - name: externalOrderId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          description: INVALID_REQUEST STALE_TIMESTAMP
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error400'
+        '401':
+          description: UNAUTHENTICATED BAD_SIGNATURE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error401'
+        '403':
+          description: SCOPE_DENIED INSTANCE_DISABLED ACCOUNT_INACTIVE NOT_BOUND BINDING_CHANGED
+            WRONG_OWNER
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error403'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error404'
+        '409':
+          description: KEY_MISMATCH IN_PROGRESS ALREADY_BOUND ALREADY_USED ORDER_CONFLICT
+            PASS_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error409'
+        '410':
+          description: EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error410'
+        '429':
+          description: RATE_LIMITED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error429'
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 1
+              required: true
+        '500':
+          description: INTERNAL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error500'
+        '503':
+          description: UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error503'
+      security:
+      - InstanceKey: []
+      x-required-scope: game:orders
+components:
+  schemas:
+    Link:
+      type: object
+      properties:
+        xuid:
+          type: string
+          pattern: ^[1-9][0-9]{0,19}$
+      additionalProperties: false
+      required:
+      - xuid
+    Ticket:
+      type: object
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        xuid:
+          type: string
+          pattern: ^[1-9][0-9]{0,19}$
+        expiresAt:
+          type: string
+          format: date-time
+        confirmUrl:
+          type: string
+          format: uri
+          pattern: ^https://
+      additionalProperties: false
+      required:
+      - challengeId
+      - xuid
+      - expiresAt
+      - confirmUrl
+    Proof:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 32
+          maxLength: 256
+      additionalProperties: false
+      required:
+      - token
+    Bound:
+      type: object
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        xuid:
+          type: string
+          pattern: ^[1-9][0-9]{0,19}$
+        expiresAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+          - BOUND
+        bindingId:
+          type: string
+          format: uuid
+      additionalProperties: false
+      required:
+      - challengeId
+      - xuid
+      - expiresAt
+      - status
+      - bindingId
+    Challenge:
+      oneOf:
+      - $ref: '#/components/schemas/Bound'
+      - type: object
+        properties:
+          challengeId:
+            type: string
+            format: uuid
+          xuid:
+            type: string
+            pattern: ^[1-9][0-9]{0,19}$
+          expiresAt:
+            type: string
+            format: date-time
+          status:
+            type: string
+            enum:
+            - PENDING
+            - EXPIRED
+            - CANCELLED
+            - REVOKED
+        additionalProperties: false
+        required:
+        - challengeId
+        - xuid
+        - expiresAt
+        - status
+    Pass:
+      type: object
+      properties:
+        passId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 128
+        benefitType:
+          type: string
+          enum:
+          - amount
+          - points
+          - times
+        status:
+          type: string
+          enum:
+          - Issued
+          - Added
+          - Active
+          - Frozen
+          - Expired
+          - UsedUp
+          - Archived
+        balanceValue:
+          type: string
+          pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]{1,6})?$
+        frozenValue:
+          type: string
+          pattern: ^(0|[1-9][0-9]*)(\.[0-9]{1,6})?$
+        expiresAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      additionalProperties: false
+      required:
+      - passId
+      - title
+      - benefitType
+      - status
+      - balanceValue
+      - frozenValue
+      - expiresAt
+    Wallet:
+      type: object
+      properties:
+        xuid:
+          type: string
+          pattern: ^[1-9][0-9]{0,19}$
+        bindingId:
+          type: string
+          format: uuid
+        passes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Pass'
+      additionalProperties: false
+      required:
+      - xuid
+      - bindingId
+      - passes
+    Claim:
+      type: object
+      properties:
+        xuid:
+          type: string
+          pattern: ^[1-9][0-9]{0,19}$
+        bindingId:
+          type: string
+          format: uuid
+        templateId:
+          type: string
+          format: uuid
+      additionalProperties: false
+      required:
+      - xuid
+      - bindingId
+      - templateId
+    ClaimLink:
+      type: object
+      properties:
+        tokenId:
+          type: string
+          format: uuid
+        claimUrl:
+          type: string
+          format: uri
+          pattern: ^https://
+        expiresAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+      required:
+      - tokenId
+      - claimUrl
+      - expiresAt
+    CreateOrder:
+      type: object
+      properties:
+        xuid:
+          type: string
+          pattern: ^[1-9][0-9]{0,19}$
+        bindingId:
+          type: string
+          format: uuid
+        externalOrderId:
+          type: string
+          format: uuid
+        targetPassId:
+          type: string
+          format: uuid
+        requestedValue:
+          type: string
+          pattern: ^([1-9][0-9]{0,11}(\.[0-9]{1,6})?|0\.(?=[0-9]*[1-9])[0-9]{1,6})$
+      additionalProperties: false
+      required:
+      - xuid
+      - bindingId
+      - externalOrderId
+      - targetPassId
+      - requestedValue
+    Created:
+      type: object
+      properties:
+        xuid:
+          type: string
+          pattern: ^[1-9][0-9]{0,19}$
+        bindingId:
+          type: string
+          format: uuid
+        externalOrderId:
+          type: string
+          format: uuid
+        targetPassId:
+          type: string
+          format: uuid
+        requestedValue:
+          type: string
+          pattern: ^([1-9][0-9]{0,11}(\.[0-9]{1,6})?|0\.(?=[0-9]*[1-9])[0-9]{1,6})$
+        instanceId:
+          type: string
+          format: uuid
+        providerId:
+          type: string
+          format: uuid
+        actionLinkId:
+          type: string
+          format: uuid
+        expiresAt:
+          type: string
+          format: date-time
+        revision:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum:
+          - PENDING
+        confirmUrl:
+          type: string
+          format: uri
+          pattern: ^https://
+      additionalProperties: false
+      required:
+      - xuid
+      - bindingId
+      - externalOrderId
+      - targetPassId
+      - requestedValue
+      - instanceId
+      - providerId
+      - actionLinkId
+      - expiresAt
+      - revision
+      - status
+      - confirmUrl
+    Order:
+      oneOf:
+      - type: object
+        properties:
+          xuid:
+            type: string
+            pattern: ^[1-9][0-9]{0,19}$
+          bindingId:
+            type: string
+            format: uuid
+          externalOrderId:
+            type: string
+            format: uuid
+          targetPassId:
+            type: string
+            format: uuid
+          requestedValue:
+            type: string
+            pattern: ^([1-9][0-9]{0,11}(\.[0-9]{1,6})?|0\.(?=[0-9]*[1-9])[0-9]{1,6})$
+          instanceId:
+            type: string
+            format: uuid
+          providerId:
+            type: string
+            format: uuid
+          actionLinkId:
+            type: string
+            format: uuid
+          expiresAt:
+            type: string
+            format: date-time
+          revision:
+            type: integer
+            minimum: 1
+          status:
+            type: string
+            enum:
+            - SUCCEEDED
+            - REVERSED
+          redemptionRequestId:
+            type: string
+            format: uuid
+        additionalProperties: false
+        required:
+        - xuid
+        - bindingId
+        - externalOrderId
+        - targetPassId
+        - requestedValue
+        - instanceId
+        - providerId
+        - actionLinkId
+        - expiresAt
+        - revision
+        - status
+        - redemptionRequestId
+      - type: object
+        properties:
+          xuid:
+            type: string
+            pattern: ^[1-9][0-9]{0,19}$
+          bindingId:
+            type: string
+            format: uuid
+          externalOrderId:
+            type: string
+            format: uuid
+          targetPassId:
+            type: string
+            format: uuid
+          requestedValue:
+            type: string
+            pattern: ^([1-9][0-9]{0,11}(\.[0-9]{1,6})?|0\.(?=[0-9]*[1-9])[0-9]{1,6})$
+          instanceId:
+            type: string
+            format: uuid
+          providerId:
+            type: string
+            format: uuid
+          actionLinkId:
+            type: string
+            format: uuid
+          expiresAt:
+            type: string
+            format: date-time
+          revision:
+            type: integer
+            minimum: 1
+          status:
+            type: string
+            enum:
+            - PENDING
+            - PROCESSING
+            - CANCELLED
+            - EXPIRED
+            - FAILED
+            - REVIEW
+          redemptionRequestId:
+            type:
+            - string
+            - 'null'
+            format: uuid
+        additionalProperties: false
+        required:
+        - xuid
+        - bindingId
+        - externalOrderId
+        - targetPassId
+        - requestedValue
+        - instanceId
+        - providerId
+        - actionLinkId
+        - expiresAt
+        - revision
+        - status
+        - redemptionRequestId
+    Error400:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+          - INVALID_REQUEST
+          - STALE_TIMESTAMP
+        requestId:
+          type: string
+          format: uuid
+      additionalProperties: false
+      required:
+      - code
+      - requestId
+    Error401:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+          - UNAUTHENTICATED
+          - BAD_SIGNATURE
+        requestId:
+          type: string
+          format: uuid
+      additionalProperties: false
+      required:
+      - code
+      - requestId
+    Error403:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+          - SCOPE_DENIED
+          - INSTANCE_DISABLED
+          - ACCOUNT_INACTIVE
+          - NOT_BOUND
+          - BINDING_CHANGED
+          - WRONG_OWNER
+        requestId:
+          type: string
+          format: uuid
+      additionalProperties: false
+      required:
+      - code
+      - requestId
+    Error404:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+          - NOT_FOUND
+        requestId:
+          type: string
+          format: uuid
+      additionalProperties: false
+      required:
+      - code
+      - requestId
+    Error409:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+          - KEY_MISMATCH
+          - IN_PROGRESS
+          - ALREADY_BOUND
+          - ALREADY_USED
+          - ORDER_CONFLICT
+          - PASS_UNAVAILABLE
+        requestId:
+          type: string
+          format: uuid
+      additionalProperties: false
+      required:
+      - code
+      - requestId
+    Error410:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+          - EXPIRED
+        requestId:
+          type: string
+          format: uuid
+      additionalProperties: false
+      required:
+      - code
+      - requestId
+    Error429:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+          - RATE_LIMITED
+        requestId:
+          type: string
+          format: uuid
+      additionalProperties: false
+      required:
+      - code
+      - requestId
+    Error500:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+          - INTERNAL
+        requestId:
+          type: string
+          format: uuid
+      additionalProperties: false
+      required:
+      - code
+      - requestId
+    Error503:
+      type: object
+      properties:
+        code:
+          type: string
+          enum:
+          - UNAVAILABLE
+        requestId:
+          type: string
+          format: uuid
+      additionalProperties: false
+      required:
+      - code
+      - requestId
+  securitySchemes:
+    InstanceKey:
+      type: http
+      scheme: bearer
+    Session:
+      type: apiKey
+      in: cookie
+      name: ldpass_session

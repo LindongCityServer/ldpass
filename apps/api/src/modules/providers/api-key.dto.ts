@@ -14,6 +14,8 @@ import {
 import type { ProviderApiKeyScope } from '@ldpass/contracts';
 
 export const providerApiKeyScopes = [
+  'game:link',
+  'game:passes','game:claim','game:use','game:orders',
   'add_pass_token:create',
   'add_pass_token:batch_create',
   'add_pass_token:read',

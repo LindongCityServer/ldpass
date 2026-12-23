@@ -284,6 +284,70 @@ enum YctQqLinkTokenStatus {
   expired
 }
 
+model GameOffer {
+ instanceId String
+ templateId String
+ grantValue String?
+ useValue String?
+ @@id([instanceId,templateId])
+}
+
+model GameOperation {
+ id String @id @default(uuid())
+ instanceId String
+ providerId String
+ userId String
+ bindingId String
+ xuid String
+ templateId String
+ targetPassId String?
+ externalOrderId String?
+ requestedValue String
+ key String
+ requestHash String
+ status String @default("PENDING")
+ revision Int @default(1)
+ expiresAt DateTime
+ redemptionRequestId String? @unique
+ grantKey String? @unique
+ @@unique([instanceId,key])
+ @@unique([instanceId,externalOrderId])
+ @@index([bindingId,status])
+}
+
+model GameInstance {
+  id         String @id @default(uuid())
+  providerId String
+  apiKeyId   String @unique
+  name       String
+  enabled    Boolean @default(false)
+}
+
+model GameChallenge {
+  id          String @id @default(uuid())
+  instanceId  String
+  xuid        String
+  key         String
+  requestHash String
+  tokenHash   String @unique
+  expiresAt   DateTime
+  bindingId   String?
+  revoked     Boolean @default(false)
+  @@unique([instanceId, key])
+  @@index([instanceId, xuid])
+}
+
+model GameBinding {
+  id         String @id @default(uuid())
+  instanceId String
+  providerId String
+  userId     String
+  xuid       String
+  createdAt  DateTime @default(now())
+  @@unique([instanceId, xuid])
+  @@unique([instanceId, userId])
+}
+
 model User {
   id                     String     @id @default(uuid())
   username               String     @unique

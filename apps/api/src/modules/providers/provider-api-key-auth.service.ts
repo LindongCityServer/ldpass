@@ -160,6 +160,12 @@ export class ProviderApiKeyAuthService {
     };
   }
 
+  async authenticateGame(request: ApiRequestLike, scope: 'game:link' | 'game:passes' | 'game:claim' | 'game:use' | 'game:orders') {
+    const { actor, secret } = await this.authenticate(request, scope);
+    const signed = request.method === 'POST' ? this.verifySignedRequest(request, secret) : null;
+    return { actor, signed };
+  }
+
   private verifySignedRequest(request: ApiRequestLike, secret: string): {
     idempotencyKey: string;
     requestHash: string;

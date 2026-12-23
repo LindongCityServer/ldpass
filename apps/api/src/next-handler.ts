@@ -89,6 +89,17 @@ export async function handleNextApiRequest(
 
     return createSuccessResponse(result, status, response.headers);
   } catch (error) {
+    if (/^(internal\/game|wallet\/game-(?:links|operations))(\/|$)/.test(normalizeRequestPath(pathSegments).replace(/^\//, ''))) {
+      const status = error instanceof HttpException ? error.getStatus() : 500;
+      const detail = error instanceof HttpException ? error.getResponse() : null;
+      const defaults: Record<number,string> = {400:'INVALID_REQUEST',401:'UNAUTHENTICATED',403:'SCOPE_DENIED',404:'NOT_FOUND',429:'RATE_LIMITED',503:'UNAVAILABLE'};
+      const code = typeof detail === 'object' && detail && typeof detail.code === 'string'
+        ? detail.code : defaults[status] ?? 'INTERNAL';
+      const response = createJsonResponse({code,requestId:crypto.randomUUID()},status);
+      response.headers.set('Cache-Control','no-store');
+      if (status === 429) response.headers.set('Retry-After','60');
+      return response;
+    }
     return createErrorResponse(error);
   }
 }
