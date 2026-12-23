@@ -1,4 +1,4 @@
-const cacheName = 'ldpass-app-shell-v4';
+const cacheName = 'ldpass-app-shell-v5';
 const appShellUrls = [
   '/',
   '/manifest.webmanifest',
@@ -78,7 +78,9 @@ function isSensitivePath(pathname) {
     pathname === '/account/link/qq' ||
     pathname.startsWith('/account/link/qq/') ||
     pathname === '/login' ||
-    pathname.startsWith('/login/')
+    pathname.startsWith('/login/') ||
+    pathname === '/lindong-client' ||
+    pathname.startsWith('/lindong-client/')
   );
 }
 

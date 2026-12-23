@@ -2657,6 +2657,13 @@ input[type='radio']:disabled {
   line-height: 1.2;
 }
 
+.auth-eyebrow {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .stacked-form {
   display: grid;
   gap: 14px;

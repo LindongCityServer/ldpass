@@ -374,7 +374,7 @@ location ^~ /_next/static/ {
 
 则页面 HTML 由 Next.js 当前进程生成，但 JS/CSS 由另一个共享静态目录提供。共享目录复制不完整、没有包含当前 release 的 `.next/static`，或者 Nginx 没有 reload，都可能出现“部分 chunk 200、部分 chunk 404”。当前推荐默认让 `/_next/static/*` 也反代给 Next.js；`scripts\deploy-windows-bt.ps1` 在未传入 `-EnableSharedNextStatic` 时会停用它曾经生成的 `000-next-static.conf`。
 
-生产环境如果只有旧 hash 的 chunk 404，例如浏览器还在请求上一版的 `/_next/static/chunks/app/admin/page-*.js`，而直接访问当前 `/admin` 或 `/provider/*` 页面看到的新 chunk 都是 200，通常是旧页面、旧 Service Worker 缓存或仍打开的旧标签页和新部署静态资源不一致。当前前端已做两层兜底：Service Worker 不再缓存 `/admin/*`、`/provider/*` 和 `/_next/static/*`，并且页面检测到 Next 静态资源加载失败时会自动刷新一次。
+生产环境如果只有旧 hash 的 chunk 404，例如浏览器还在请求上一版的 `/_next/static/chunks/app/admin/page-*.js`，而直接访问当前 `/admin` 或 `/provider/*` 页面看到的新 chunk 都是 200，通常是旧 HTML、旧 Service Worker 缓存或仍打开的旧标签页和新部署静态资源不一致。当前前端对管理页面使用按请求渲染并发送 `no-store`，Service Worker 不缓存 `/admin/*`、`/provider/*` 和 `/_next/static/*`，检测到 Next 静态资源加载失败时还会自动刷新一次。修复代码完成构建后，必须把同一 release 的 `.next/server` 与 `.next/static` 一起发布，并确保反向代理将 `/_next/static/*` 转发给这个 Next.js 进程；仅刷新浏览器无法修复服务器端缺少当前 hash 文件的情况。
 
 本地开发时按以下顺序恢复：
 

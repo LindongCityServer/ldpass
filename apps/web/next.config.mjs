@@ -28,6 +28,20 @@ const nextConfig = {
   async headers() {
     return [
       {
+        // 管理后台 HTML 引用带构建哈希的 Next 静态资源，避免代理缓存旧 HTML 后请求已清理的 chunk。
+        source: '/admin/:path*',
+        headers: [{ key: 'Cache-Control', value: 'no-store, max-age=0' }],
+      },
+      {
+        // 客户端授权携带短期 challenge/state，不允许共享缓存保存授权页面。
+        source: '/lindong-client',
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
+      {
         // 绑定链接把一次性 token 放在 query 里，禁止通过 Referer 泄漏给字体等第三方资源。
         source: '/account/link/qq',
         headers: [
