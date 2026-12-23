@@ -31,7 +31,7 @@ export default function LindongClient() {
         return;
       }
       if (r.status === 403) {
-        setNote('当前账户未获客户端权限，请确认临东成员资格和游戏账号绑定。');
+        setNote('未取得入服资格。请确认临东通账号有效，并联系管理员核验或补绑 Xbox 账号。');
         return;
       }
       if (!r.ok) throw Error();
@@ -54,7 +54,7 @@ export default function LindongClient() {
     <main style={{ maxWidth: 440, margin: '12vh auto', padding: 28 }}>
       <small>临东通 · 设备授权</small>
       <h1>登录临东客户端</h1>
-      <p>允许此设备核验成员资格和游戏账号绑定，并获取入服地址。授权有效期为 30 分钟。</p>
+      <p>允许启动器读取已绑定的游戏名和 Xbox 用户 ID，用于匹配本机微软账号和核验入服资格。授权有效期为 30 分钟。</p>
       <p role="status">{note}</p>
       <button
         disabled={busy}
