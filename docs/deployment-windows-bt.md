@@ -158,7 +158,7 @@ C:\BtSoft\nginx\conf\proxy\<域名>\000-next-static.conf
 node scripts\proxy-cache-diagnostic.mjs --base-url https://ldpass.shangxiaoguan.top --route /admin --diagnostic-query ldpass_diagnostic=041
 ```
 
-独立脚本 `scripts\ensure-nginx-private-routes.ps1` 只生成或预览应放入目标 `server {}` 的 include 文件，不会猜测凭据、reload Nginx、purge 缓存或自动修改未知站点 root。它为 `/admin`、`/admin/`、login、`lindong-client`、account/provider API、register、verify 等动态路由写入 `proxy_cache off`、`proxy_no_cache 1`、`proxy_cache_bypass 1` 和 `no-store` 响应头。脚本读取指定的现有配置并跳过已存在的 location，使用 `-Force` 才会覆盖生成文件。默认先预览并人工确认 include 位置：
+独立脚本 `scripts\ensure-nginx-private-routes.ps1` 只生成或预览应放入目标 `server {}` 的 include 文件，不会猜测凭据、reload Nginx、purge 缓存或自动修改未知站点 root。它为 `/admin`、`/admin/`、login、`lindong-client`、account/provider API、register、verify 等动态路由写入 `proxy_cache off`、`proxy_no_cache 1`、`proxy_cache_bypass 1` 和 `no-store` 响应头。脚本读取指定的现有配置。发现目标路由已有 location 时会停止并报告冲突，默认拒绝覆盖已有输出文件，使用 `-Force` 才会重生成。默认先预览并人工确认 include 位置：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\ensure-nginx-private-routes.ps1 -Preview
