@@ -132,7 +132,7 @@ powershell.exe -ExecutionPolicy Bypass -File .\deploy-windows-bt.ps1
 4. 备份 `.env` 与 `data`。
 5. 执行 `db:push`，除非传入 `-SkipDbPush`。
 6. 切换 PM2 进程到新 release。
-7. 用本机地址检查 `/api/health`、几个公开页面，以及这些页面引用的 `/_next/static/*` 是否能返回 200。
+7. 用本机地址检查 `/api/health`、几个公开页面，以及这些页面引用的 `/_next/static/*` 是否能返回 200。烟雾路由包含 `/admin`、`/lindong-client`、`/login`、`/register`、`/verify-account`、provider 和 account 页面。敏感 HTML 出现 `X-Cache` 或 `X-Nextjs-Cache` 命中，或 `Cache-Control` 含 `max-age>0` 时检查失败。provider/login 等静态登录源站的 `X-Nextjs-Cache: HIT` 不作为默认失败路由。
 8. 重载 Nginx，除非传入 `-SkipNginxReload`。
 9. 做公网烟雾检查。
 
@@ -147,6 +147,26 @@ C:\BtSoft\nginx\conf\proxy\<域名>\000-next-static.conf
 ```powershell
 -EnableSharedNextStatic
 ```
+
+### 5.5 代理缓存取证与 Nginx 私有路由 include
+
+曾观测到生产普通 `/admin` 返回 `X-Cache: HIT`、`X-Nextjs-Cache: HIT`、`Cache-Control: no-cache,max-age=43200`，HTML 引用了旧 CSS `eeaa14cf90b0e9db` 和旧 admin layout `8ae7b418da3799cc`、page `44dd7e2e41237cfd`，均为 404。带 `?ldpass_diagnostic=041` 的响应为 `MISS`，新 layout `82282f2684888df4`、page `0a681abf6e6780c4`、CSS `9b19882818540acb` 共 11 个资源均返回 200。这说明外层 Nginx 仍缓存旧 HTML。应用发送 `no-store` 不能阻止 Nginx 使用 `proxy_ignore_headers` 等规则继续缓存。
+
+只读诊断命令会分别请求普通 `/admin` 和带 query 的页面，检查 `X-Cache`、`X-Nextjs-Cache`、`Cache-Control`，抓取两份 HTML 的全部 `/_next/static/*` 并比较资源集合，然后逐个用 GET 检查状态。它不会发送 purge、ban 或其他清缓存请求，发现故障返回非零退出码：
+
+```powershell
+node scripts\proxy-cache-diagnostic.mjs --base-url https://ldpass.shangxiaoguan.top --route /admin --diagnostic-query ldpass_diagnostic=041
+```
+
+独立脚本 `scripts\ensure-nginx-private-routes.ps1` 只生成或预览应放入目标 `server {}` 的 include 文件，不会猜测凭据、reload Nginx、purge 缓存或自动修改未知站点 root。它为 `/admin`、`/admin/`、login、`lindong-client`、account/provider API、register、verify 等动态路由写入 `proxy_cache off`、`proxy_no_cache 1`、`proxy_cache_bypass 1` 和 `no-store` 响应头。脚本读取指定的现有配置并跳过已存在的 location，使用 `-Force` 才会覆盖生成文件。默认先预览并人工确认 include 位置：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\ensure-nginx-private-routes.ps1 -Preview
+powershell -ExecutionPolicy Bypass -File scripts\ensure-nginx-private-routes.ps1 -ExistingConfigPath C:\BtSoft\nginx\conf\vhost\ldpass.conf -OutputPath C:\BtSoft\nginx\conf\proxy\ldpass-private-routes.conf
+# 确认 include 后执行 nginx -t，再按站点流程 reload
+```
+
+该配置适用于动态私有页面和 API。`/_next/static/` 应继续使用 Next 进程或明确的长期 immutable 静态缓存策略。它不能修复已经被错误缓存的对象，需等待 TTL、替换缓存键或由有权限的运维流程处理。
 
 公网检查失败时要注意区分状态：
 

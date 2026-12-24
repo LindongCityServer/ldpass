@@ -71,6 +71,14 @@ copyFile(
 );
 copyFile(resolve(repoRoot, 'scripts/ops-notify.mjs'), resolve(packageDir, 'ops-notify.mjs'));
 copyFile(
+  resolve(repoRoot, 'scripts/proxy-cache-diagnostic.mjs'),
+  resolve(packageDir, 'scripts/proxy-cache-diagnostic.mjs'),
+);
+copyFile(
+  resolve(repoRoot, 'scripts/ensure-nginx-private-routes.ps1'),
+  resolve(packageDir, 'scripts/ensure-nginx-private-routes.ps1'),
+);
+copyFile(
   resolve(repoRoot, 'scripts/deploy-start-ldpass.cmd'),
   resolve(packageDir, 'deploy-start.cmd'),
 );

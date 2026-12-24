@@ -540,9 +540,33 @@ function Get-SmokeRoutes {
     "/",
     "/login",
     "/register",
+    "/verify-account",
+    "/admin",
     "/admin/login",
-    "/provider/login"
+    "/lindong-client",
+    "/provider",
+    "/account"
   )
+}
+
+function Test-SensitiveCacheHeaders {
+  param(
+    [string]$Route,
+    [object]$Response
+  )
+
+  $cacheControl = [string]$Response.Headers['Cache-Control']
+  $xCache = [string]$Response.Headers['X-Cache']
+  $xNextCache = [string]$Response.Headers['X-Nextjs-Cache']
+  $positiveMaxAge = $false
+  if ($cacheControl -match '(?i)(?:^|[,\s])max-age\s*=\s*(\d+)') {
+    $positiveMaxAge = [int]$Matches[1] -gt 0
+  }
+  $sharedHit = ($xCache -match '(?i)\bhit\b') -or ($xNextCache -match '(?i)\bhit\b')
+  if ($positiveMaxAge -or $sharedHit) {
+    return "$Route 敏感 HTML 不应被共享缓存：Cache-Control='$cacheControl' X-Cache='$xCache' X-Nextjs-Cache='$xNextCache'"
+  }
+  return $null
 }
 
 function Test-RoutesAndStaticAssets {
@@ -581,6 +605,13 @@ function Test-RoutesAndStaticAssets {
     if ($allowedStatusCodes -notcontains [int]$response.StatusCode) {
       $failures.Add("$route 返回 HTTP $($response.StatusCode)")
       continue
+    }
+
+    if ($route -in @('/admin', '/admin/login', '/login', '/lindong-client', '/register', '/verify-account', '/provider', '/account')) {
+      $cacheFinding = Test-SensitiveCacheHeaders -Route $route -Response $response
+      if ($cacheFinding) {
+        $failures.Add($cacheFinding)
+      }
     }
 
     $staticUrls = [regex]::Matches($response.Content, '/_next/static/[^"''<>\s\\]+') |
@@ -1066,7 +1097,7 @@ try {
       Invoke-RestMethod -Uri "$publicBaseUrl/api/health" -TimeoutSec 10 | Out-Null
       Test-RoutesAndStaticAssets `
         -BaseUrl $publicBaseUrl `
-        -Routes @("/", "/admin/login") `
+        -Routes @("/", "/admin", "/lindong-client", "/provider", "/account") `
         -AllowUnauthorized `
         -WarnOnly:($AllowPublicCheckFailure)
       $publicCheckSucceeded = $true

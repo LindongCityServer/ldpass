@@ -278,6 +278,23 @@ DATABASE_URL="file:D:/wwwroot/ldpass/data/ldpass.sqlite"
 
 如果暂时仍把数据库放在 `current\data` 里，那么每次替换 `current` 前，都要先把旧 `current\data\ldpass.sqlite*` 复制到新 `current\data\`，再启动新包。
 
+## 代理缓存取证与 Nginx 配置
+
+独立包内含 `scripts\proxy-cache-diagnostic.mjs` 和 `scripts\ensure-nginx-private-routes.ps1`。诊断工具只使用 GET，分别请求普通 `/admin` 与诊断 query，逐个检查两份 HTML 引用的 `/_next/static/*`，比较资源集合，并在发现共享缓存命中、敏感 HTML `max-age>0` 或资源 404 时以非零退出。它不发送 purge、ban 或清缓存请求：
+
+```powershell
+node scripts\proxy-cache-diagnostic.mjs --base-url https://ldpass.shangxiaoguan.top --route /admin --diagnostic-query ldpass_diagnostic=041
+```
+
+若普通页面命中旧 HTML，而带 query 页面 MISS 且新资源全部 200，通常表示外层 Nginx 缓存了旧 HTML。应用的 `no-store` 不能抵消 Nginx `proxy_ignore_headers` 等 ignore 规则。可先预览，再生成独立 include：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\ensure-nginx-private-routes.ps1 -Preview
+powershell -ExecutionPolicy Bypass -File scripts\ensure-nginx-private-routes.ps1 -ExistingConfigPath C:\BtSoft\nginx\conf\vhost\ldpass.conf -OutputPath C:\BtSoft\nginx\conf\proxy\ldpass-private-routes.conf
+```
+
+脚本不会猜生产凭据、修改未知站点 root、reload Nginx 或清理缓存。首次生成要求指定存在的 `-ExistingConfigPath`，默认拒绝覆盖已有输出文件，`-Force` 才允许覆盖生成文件。它会检测已有 exact 或普通/prefix `location`，发现冲突就停止并要求人工处理，生成 `/admin`、`/admin/`、login、lindong-client、provider、account 和 `/api`（含 `/api/auth`、`/api/session`）的 `proxy_cache off`、`proxy_no_cache`、`proxy_cache_bypass`、转发头和 `no-store` 片段。请人工确认该文件已在目标 `server {}` 中 include，执行 `nginx -t` 后再按站点流程 reload。`/_next/static/` 继续由 Next 或明确的 immutable 静态缓存 location 提供。
+
 ## 部署并启动
 
 确认服务器 Node 版本：

@@ -1,0 +1,70 @@
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin: 1rem 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line, rgba(39, 54, 70, 0.16));
+  border-radius: 0.8rem;
+  background: var(--brand-soft);
+}
+
+.identityDetails {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.identityDetails strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.identityDetails span {
+  color: var(--muted);
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.avatar,
+.avatarFallback {
+  width: 3.25rem;
+  height: 3.25rem;
+  flex: 0 0 3.25rem;
+  border-radius: 50%;
+}
+
+.avatar {
+  display: block;
+  object-fit: cover;
+  background: var(--surface-muted, #eef1f4);
+}
+
+.avatarFallback {
+  display: grid;
+  place-items: center;
+  color: var(--brand-soft);
+  background: var(--brand-dark);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.sessionStatus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  color: var(--muted);
+}
+
+.sessionError {
+  color: var(--danger, #a33a3a);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}

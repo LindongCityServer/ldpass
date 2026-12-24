@@ -4,7 +4,7 @@ import { LiquidMaterialBridge } from './liquid-material-bridge';
 import { PlatformStatusBanner } from './platform-status-banner';
 import { ServiceWorkerRegistration } from './service-worker-registration';
 import { SiteLegalFooter } from './site-legal-footer';
-import { StaticAssetReloadGuard } from './static-asset-reload-guard';
+import { staticAssetRecoveryScript } from './static-asset-recovery';
 import { ThemeScript } from './theme-script';
 import { UiEffectsBridge } from './ui-effects-bridge';
 import '@ldpass/ui/tokens.css';
@@ -35,6 +35,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="zh-CN" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: staticAssetRecoveryScript }} />
         <ThemeScript />
         <EmbeddedModeScript />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -47,7 +48,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <UiEffectsBridge />
         <LiquidMaterialBridge />
-        <StaticAssetReloadGuard />
         <ServiceWorkerRegistration />
         <PlatformStatusBanner />
         {children}
